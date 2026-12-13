@@ -67,11 +67,25 @@ if (is_readable($panelCfgPath)) {
 	}
 }
 
+// HestiaCP's stock nginx.conf sets fastcgi_intercept_errors on for 403/404/410/5xx.
+// Map intercepted error codes to 400 so JSON-RPC error payloads pass through intact
+// without editing nginx.conf (preserving HestiaCP upgrade safety).
+function nginx_safe_mcp_status(int $status): int {
+	if ($status === 403 || $status === 404 || $status === 410 || ($status >= 500 && $status <= 505)) {
+		return 400;
+	}
+	return $status > 0 ? $status : 400;
+}
+
 $ch = curl_init($upstream);
 if ($ch === false) {
-	http_response_code(502);
+	http_response_code(400);
 	header("Content-Type: application/json; charset=utf-8");
-	echo json_encode(["ok" => false, "error" => "Failed to initialize upstream MCP proxy."]);
+	echo json_encode([
+		"jsonrpc" => "2.0",
+		"error" => ["code" => -32002, "message" => "Failed to initialize upstream MCP proxy."],
+		"id" => null,
+	]);
 	exit;
 }
 
@@ -122,7 +136,7 @@ $respBody = curl_exec($ch);
 if ($respBody === false) {
 	$err = curl_error($ch);
 	curl_close($ch);
-	http_response_code(502);
+	http_response_code(400);
 	header("Content-Type: application/json; charset=utf-8");
 	header("Cache-Control: no-store");
 	echo json_encode([
@@ -136,7 +150,7 @@ if ($respBody === false) {
 $statusCode = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 curl_close($ch);
 
-http_response_code($statusCode > 0 ? $statusCode : 502);
+http_response_code(nginx_safe_mcp_status($statusCode > 0 ? $statusCode : 502));
 header("Cache-Control: no-store");
 header("X-Content-Type-Options: nosniff");
 foreach ($respHeaders as $k => $v) {

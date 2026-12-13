@@ -672,7 +672,7 @@
 				return;
 			}
 
-			var parts = state.chat.messages.map(function (m) {
+			var parts = state.chat.messages.map(function (m, msgIdx) {
 				if (m.role === "user") {
 					return '<div class="hai-msg hai-msg-user">' + escapeHtml(m.content).replace(/\n/g, "<br/>") + "</div>";
 				}
@@ -706,7 +706,7 @@
 						return '<span class="hai-tool-pill' + cls + '" title="' + escapeHtml(ev.summary || label) + '">' + icon + " " + escapeHtml(label) + "</span>";
 					}).join("");
 					toolsHtml =
-						'<details class="hai-tools-details">' +
+						'<details class="hai-tools-details" data-msg-idx="' + msgIdx + '"' + (m._toolsOpen ? " open" : "") + ">" +
 						'<summary class="hai-tools-summary' + (errCount > 0 && !runningEv ? " is-warn" : "") + '">' +
 						'<span class="hai-tools-caret">&#9654;</span> ' +
 						summaryIcon + " " + summaryLabel +
@@ -898,6 +898,9 @@
 				function handleEvent(evName, evData) {
 					if (evName === "session" && evData && evData.sessionId) {
 						state.chat.currentSessionId = evData.sessionId;
+					} else if (evName === "step_reset") {
+						assistantMsg.content = "";
+						renderChatMessages();
 					} else if (evName === "delta" && evData && typeof evData.content === "string") {
 						assistantMsg.content += evData.content;
 						renderChatMessages();
@@ -1180,6 +1183,15 @@
 					updateComposerControls();
 				});
 		});
+
+		document.getElementById("hai-chat-messages").addEventListener("toggle", function (e) {
+			var det = e.target;
+			if (!det || !det.matches || !det.matches("details.hai-tools-details")) return;
+			var idx = Number(det.getAttribute("data-msg-idx"));
+			if (Number.isInteger(idx) && state.chat.messages[idx]) {
+				state.chat.messages[idx]._toolsOpen = Boolean(det.open);
+			}
+		}, true);
 
 		document.getElementById("hai-chat-messages").addEventListener("click", function (e) {
 			var gotoBtn = e.target.closest("[data-goto-tab]");

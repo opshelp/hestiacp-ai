@@ -103,6 +103,57 @@ async function streamOnce({ baseUrl, apiKey, model, messages, tools, onDelta, si
     let finishReason = 'stop';
     const toolCallsByIndex = new Map();
 
+    const processSseLine = (rawLine) => {
+      const line = rawLine.trim();
+      if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
+      const dataStr = line.slice(5).trim();
+      if (dataStr === '[DONE]') return;
+
+      let chunk;
+      try {
+        chunk = JSON.parse(dataStr);
+      } catch {
+        return;
+      }
+
+      if (chunk.error) {
+        const detail = chunk.error.message || JSON.stringify(chunk.error);
+        throw new Error(`LLM stream error: ${detail}`);
+      }
+
+      const choice = chunk.choices?.[0];
+      if (!choice) return;
+      if (choice.finish_reason) {
+        finishReason = choice.finish_reason;
+      }
+
+      const delta = choice.delta || {};
+      if (typeof delta.content === 'string' && delta.content.length > 0) {
+        emittedAny = true;
+        content += delta.content;
+        onDelta?.(delta.content);
+      }
+
+      if (Array.isArray(delta.tool_calls)) {
+        emittedAny = true;
+        for (const tc of delta.tool_calls) {
+          const idx = typeof tc.index === 'number' ? tc.index : 0;
+          let entry = toolCallsByIndex.get(idx);
+          if (!entry) {
+            entry = {
+              id: tc.id || `call_${idx}_${Date.now()}`,
+              type: 'function',
+              function: { name: '', arguments: '' },
+            };
+            toolCallsByIndex.set(idx, entry);
+          }
+          if (tc.id) entry.id = tc.id;
+          if (tc.function?.name) entry.function.name += tc.function.name;
+          if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
+        }
+      }
+    };
+
     resetIdleTimer();
     try {
       while (true) {
@@ -113,56 +164,14 @@ async function streamOnce({ baseUrl, apiKey, model, messages, tools, onDelta, si
 
         let nlIdx;
         while ((nlIdx = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, nlIdx).trim();
+          const line = buffer.slice(0, nlIdx);
           buffer = buffer.slice(nlIdx + 1);
-          if (!line || line.startsWith(':') || !line.startsWith('data:')) continue;
-          const dataStr = line.slice(5).trim();
-          if (dataStr === '[DONE]') continue;
-
-          let chunk;
-          try {
-            chunk = JSON.parse(dataStr);
-          } catch {
-            continue;
-          }
-
-          if (chunk.error) {
-            const detail = chunk.error.message || JSON.stringify(chunk.error);
-            throw new Error(`LLM stream error: ${detail}`);
-          }
-
-          const choice = chunk.choices?.[0];
-          if (!choice) continue;
-          if (choice.finish_reason) {
-            finishReason = choice.finish_reason;
-          }
-
-          const delta = choice.delta || {};
-          if (typeof delta.content === 'string' && delta.content.length > 0) {
-            emittedAny = true;
-            content += delta.content;
-            onDelta?.(delta.content);
-          }
-
-          if (Array.isArray(delta.tool_calls)) {
-            emittedAny = true;
-            for (const tc of delta.tool_calls) {
-              const idx = typeof tc.index === 'number' ? tc.index : 0;
-              let entry = toolCallsByIndex.get(idx);
-              if (!entry) {
-                entry = {
-                  id: tc.id || `call_${idx}_${Date.now()}`,
-                  type: 'function',
-                  function: { name: '', arguments: '' },
-                };
-                toolCallsByIndex.set(idx, entry);
-              }
-              if (tc.id) entry.id = tc.id;
-              if (tc.function?.name) entry.function.name += tc.function.name;
-              if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
-            }
-          }
+          processSseLine(line);
         }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processSseLine(buffer);
       }
     } finally {
       reader.releaseLock();
@@ -227,7 +236,7 @@ export async function testLlmConnection(llm) {
       body: JSON.stringify({
         model: llm.model,
         messages: [{ role: 'user', content: 'Reply with OK.' }],
-        max_tokens: 8,
+        max_tokens: 32,
         stream: false,
       }),
       signal: controller.signal,

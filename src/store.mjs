@@ -47,7 +47,7 @@ export class SessionStore {
     return path.join(dir, `${sessionId}.json`);
   }
 
-  list(user) {
+  list(user, limit = MAX_SESSIONS_PER_USER) {
     const dir = this.userDir(user);
     const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
     const items = [];
@@ -67,7 +67,7 @@ export class SessionStore {
       }
     }
     items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return items.slice(0, MAX_SESSIONS_PER_USER);
+    return Number.isFinite(limit) ? items.slice(0, limit) : items;
   }
 
   get(user, sessionId) {
@@ -124,7 +124,7 @@ export class SessionStore {
 
   pruneUserSessions(user) {
     const dir = this.userDir(user);
-    const list = this.list(user);
+    const list = this.list(user, Infinity);
     if (list.length <= MAX_SESSIONS_PER_USER) return;
     const keep = new Set(list.slice(0, MAX_SESSIONS_PER_USER).map((s) => `${s.id}.json`));
     for (const file of readdirSync(dir)) {

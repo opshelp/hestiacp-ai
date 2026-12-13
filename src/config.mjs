@@ -291,20 +291,27 @@ export function writeChatConfigAtomic(configFile, config) {
 export class ConfigLoader {
   constructor(configFile) {
     this.configFile = configFile;
-    this.lastMtimeMs = -1;
+    this.lastFileSig = '';
     this.cached = structuredClone(DEFAULT_CHAT_CONFIG);
   }
 
   load() {
     if (!this.configFile || !existsSync(this.configFile)) {
       this.cached = structuredClone(DEFAULT_CHAT_CONFIG);
-      this.lastMtimeMs = -1;
+      this.lastFileSig = '';
       return this.cached;
     }
     const st = statSync(this.configFile);
-    if (st.mtimeMs !== this.lastMtimeMs) {
-      this.cached = readChatConfig(this.configFile);
-      this.lastMtimeMs = st.mtimeMs;
+    const sig = `${st.ino}:${st.size}:${st.mtimeMs}`;
+    if (sig !== this.lastFileSig) {
+      try {
+        this.cached = readChatConfig(this.configFile);
+        this.lastFileSig = sig;
+      } catch (err) {
+        process.stderr.write(
+          `[hestiacp-ai] Failed to reload chat config "${this.configFile}": ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      }
     }
     return this.cached;
   }
@@ -361,24 +368,25 @@ export function mintChatTicket({ ipcKeyFile, user, role, mode, pkg = '', ttlSeco
 export class TicketVerifier {
   constructor(ipcKeyFile) {
     this.ipcKeyFile = ipcKeyFile;
-    this.lastMtimeMs = -1;
+    this.lastFileSig = '';
     this.cachedKey = undefined;
   }
 
   getKey() {
     if (!this.ipcKeyFile || !existsSync(this.ipcKeyFile)) {
       this.cachedKey = undefined;
-      this.lastMtimeMs = -1;
+      this.lastFileSig = '';
       return undefined;
     }
     const st = statSync(this.ipcKeyFile);
-    if (st.mtimeMs !== this.lastMtimeMs || !this.cachedKey) {
+    const sig = `${st.ino}:${st.size}:${st.mtimeMs}`;
+    if (sig !== this.lastFileSig || !this.cachedKey) {
       try {
         this.cachedKey = readKeyFile(this.ipcKeyFile);
-        this.lastMtimeMs = st.mtimeMs;
+        this.lastFileSig = sig;
       } catch {
         this.cachedKey = undefined;
-        this.lastMtimeMs = -1;
+        this.lastFileSig = '';
       }
     }
     return this.cachedKey;

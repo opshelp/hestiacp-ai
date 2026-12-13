@@ -106,12 +106,11 @@ async function mcpJsonRpc(mcpUrl, bearerToken, method, params, signal) {
   }
 }
 
-export async function listMcpTools(mcpUrl, bearerToken, { role = 'user', signal } = {}) {
+export async function listMcpTools(mcpUrl, bearerToken, { signal } = {}) {
   const result = await mcpJsonRpc(mcpUrl, bearerToken, 'tools/list', {}, signal);
   const rawTools = Array.isArray(result?.tools) ? result.tools : [];
-  const filtered = role === 'admin'
-    ? rawTools
-    : rawTools.filter((t) => t.name !== 'hestia_servers');
+  // Panel chat always targets the single local HestiaCP server ("local"), so omit hestia_servers.
+  const filtered = rawTools.filter((t) => t.name !== 'hestia_servers');
 
   return filtered.map((tool) => ({
     name: tool.name,

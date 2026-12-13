@@ -23,6 +23,7 @@ const {
 
 const { prepareToolArguments } = await import(pathToFileURL(path.join(SRC_DIR, 'mcp-client.mjs')).href);
 const { startChatServer } = await import(pathToFileURL(path.join(SRC_DIR, 'server.mjs')).href);
+const { SessionStore } = await import(pathToFileURL(path.join(SRC_DIR, 'store.mjs')).href);
 
 const cleanupFns = [];
 
@@ -554,10 +555,21 @@ describe('End-to-end MCP chat broker', () => {
     const events = parseSse(await chatRes.text());
     const sid = events.find((e) => e.event === 'session')?.data?.sessionId;
     assert.ok(sid);
-    assert.equal(
-      events.filter((e) => e.event === 'delta').map((e) => e.data.content).join(''),
-      'Checking your domains:\n\nFound alice.example with SSL enabled.',
-    );
+    // Intermediate narration on the tool-calling step must emit step_reset so UI & saved history keep only the clean final answer.
+    const resetIdx = events.findIndex((e) => e.event === 'step_reset');
+    assert.ok(resetIdx >= 0, 'expected step_reset event after tool-call step narration');
+    const finalVisibleText = events
+      .slice(resetIdx + 1)
+      .filter((e) => e.event === 'delta')
+      .map((e) => e.data.content)
+      .join('');
+    assert.equal(finalVisibleText, 'Found alice.example with SSL enabled.');
+    const savedSessionRes = await fetch(`${base}/api/sessions/${sid}`, {
+      headers: { 'X-Chat-Ticket': aliceTicket },
+    });
+    assert.equal(savedSessionRes.status, 200);
+    const savedSession = (await savedSessionRes.json()).session;
+    assert.equal(savedSession.messages[1].content, 'Found alice.example with SSL enabled.');
     assert.equal(executedMcpCalls[0].args.user, 'alice');
 
     assert.equal(
@@ -668,6 +680,15 @@ describe('End-to-end MCP chat broker', () => {
       (await fetch(`${base}/api/sessions`, { headers: { 'X-Chat-Ticket': pkgDeniedTicket } })).status,
       403,
     );
+  });
+
+  it('prunes per-user sessions cleanly beyond the 25-session cap', () => {
+    const dir = makeTempDir();
+    const store = new SessionStore(dir);
+    for (let i = 0; i < 28; i += 1) {
+      store.create('alice', `Session ${i}`);
+    }
+    assert.equal(store.list('alice', Infinity).length, 25);
   });
 
   it('refuses to bind to non-loopback address', async () => {
