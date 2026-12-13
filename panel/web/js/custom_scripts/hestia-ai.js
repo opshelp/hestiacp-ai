@@ -180,7 +180,7 @@
 		var style = document.createElement("style");
 		style.id = "hestia-ai-styles";
 		style.textContent = [
-			".hai-fab{position:fixed;right:22px;bottom:22px;z-index:9998;width:54px;height:54px;border-radius:999px;border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,rgba(32,119,111,.65)));background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));display:inline-flex;align-items:center;justify-content:center;font-size:21px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.34);transition:transform .16s ease,background-color .16s ease,box-shadow .16s ease;}",
+			".hai-fab{position:fixed;right:22px;bottom:max(22px,env(safe-area-inset-bottom));z-index:9998;width:54px;height:54px;border-radius:999px;border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,rgba(32,119,111,.65)));background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));display:inline-flex;align-items:center;justify-content:center;font-size:21px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.34);transition:transform .16s ease,background-color .16s ease,box-shadow .16s ease;}",
 			".hai-fab:hover{transform:translateY(-2px);background:var(--hestia-ai-action-hover,var(--oh-action-hover,#176d65));box-shadow:0 12px 28px rgba(0,0,0,.42);}",
 			".hai-fab:focus-visible{outline:2px solid var(--hestia-ai-primary,var(--oh-primary,#72b8ae));outline-offset:3px;}",
 			".hai-fab.is-hidden{display:none;}",
@@ -199,7 +199,7 @@
 			".hai-tab{padding:6px 12px;border-radius:6px;border:1px solid transparent;background:transparent;color:inherit;font-size:13px;font-weight:600;cursor:pointer;opacity:.72;}",
 			".hai-tab:hover{opacity:1;}",
 			".hai-tab.is-active{opacity:1;background:rgba(15,92,86,.2);color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));border-color:rgba(114,184,174,.38);}",
-			".hai-pane{display:none;flex:1;min-height:0;overflow:auto;}",
+			".hai-pane{display:none;flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;}",
 			".hai-pane.is-active{display:flex;flex-direction:column;}",
 			".hai-body{padding:16px 18px;display:flex;flex-direction:column;gap:14px;font-size:14px;line-height:1.5;}",
 			".hai-card{border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.22)));border-radius:8px;padding:12px 14px;background:var(--oh-bg-subtle,rgba(255,255,255,.02));}",
@@ -223,11 +223,12 @@
 			".hai-err{border-color:rgba(224,108,96,.55);background:rgba(224,108,96,.12);color:#f3a39a;}",
 			".hai-table{width:100%;border-collapse:collapse;font-size:12.5px;}",
 			".hai-table th,.hai-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.18)));word-break:normal;overflow-wrap:anywhere;}",
-			".hai-table th,.hai-table td:first-child{white-space:nowrap;}",
-			".hai-table-wrap{overflow-x:auto;margin:6px 0;}",
+			".hai-table th,.hai-table td:first-child,.hai-nowrap{white-space:nowrap;}",
+			".hai-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:6px 0;}",
 			".hai-muted{opacity:.72;font-size:12px;}",
+			".hai-foot-line{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
 			".hai-toolbar{display:flex;gap:6px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.2)));flex-wrap:wrap;flex-shrink:0;}",
-			".hai-messages{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;}",
+			".hai-messages{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px;display:flex;flex-direction:column;gap:12px;}",
 			".hai-msg{max-width:94%;padding:10px 13px;border-radius:9px;font-size:13.5px;line-height:1.5;overflow-wrap:break-word;}",
 			".hai-msg p{margin:0 0 8px;}.hai-msg p:last-child{margin-bottom:0;}",
 			".hai-msg-user{align-self:flex-end;background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,rgba(32,119,111,.55)));border-bottom-right-radius:3px;}",
@@ -248,7 +249,7 @@
 			".hai-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}",
 			".hai-chip{padding:6px 10px;border-radius:999px;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.3)));background:transparent;color:inherit;font-size:12.5px;cursor:pointer;text-align:left;}",
 			".hai-chip:hover{border-color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));}",
-			".hai-composer{padding:12px 16px;border-top:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.22)));display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--hestia-ai-surface,var(--oh-surface,#181b1a));}",
+			".hai-composer{padding:12px 16px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.22)));display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--hestia-ai-surface,var(--oh-surface,#181b1a));}",
 			".hai-h{margin:8px 0 4px;font-size:14px;font-weight:600;}",
 			".hai-list{margin:4px 0 8px;padding-left:20px;}",
 			".hai-list li{margin:2px 0;}",
@@ -256,7 +257,26 @@
 			".hai-pkg-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}",
 			".hai-pkg-opt{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.3)));background:var(--hestia-ai-bg,var(--oh-bg,#111212));font-size:12.5px;cursor:pointer;user-select:none;}",
 			".hai-pkg-opt:hover{border-color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));}",
-			"@media (max-width:520px){.hai-grid{grid-template-columns:1fr;}.hai-fab{right:16px;bottom:16px;width:48px;height:48px;font-size:19px;}}"
+			"@media (max-width:520px){" +
+				".hai-backdrop.is-drawer .hai-dialog,.hai-dialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:0;}" +
+				".hai-backdrop{padding:0;}" +
+				".hai-head{padding:10px 14px;}" +
+				".hai-tabs{padding:6px 14px;}" +
+				".hai-body{padding:12px 14px;gap:10px;}" +
+				".hai-toolbar{padding:8px 12px;gap:6px;}" +
+				"#hai-chat-sessions{flex:1 1 100%;min-width:0;}" +
+				"#hai-chat-mode{flex:1 1 auto !important;min-width:0;}" +
+				"#hai-mcp-mode-in{flex:1 1 100% !important;width:100%;}" +
+				"#hai-mcp-create-btn{flex:1 1 100% !important;width:100%;}" +
+				".hai-messages{padding:10px 12px;gap:10px;}" +
+				".hai-composer{padding:8px 12px max(10px,env(safe-area-inset-bottom));gap:6px;}" +
+				".hai-input,.hai-select,.hai-textarea{font-size:16px;}" +
+				".hai-kbd-hint,.hai-col-date{display:none;}" +
+				".hai-table{font-size:12px;}" +
+				".hai-table th,.hai-table td{padding:5px 6px;}" +
+				".hai-grid{grid-template-columns:1fr;}" +
+				".hai-fab{right:16px;bottom:max(16px,env(safe-area-inset-bottom));width:48px;height:48px;font-size:19px;}" +
+			"}"
 		].join("");
 		document.head.appendChild(style);
 	}
@@ -304,10 +324,24 @@
 
 	function copyToClipboard(text) {
 		if (navigator.clipboard && navigator.clipboard.writeText) {
-			return navigator.clipboard.writeText(text).then(function () {
-				return true;
-			}).catch(function () {
-				return fallbackCopyText(text);
+			return new Promise(function (resolve) {
+				var settled = false;
+				var timer = setTimeout(function () {
+					if (settled) return;
+					settled = true;
+					resolve(fallbackCopyText(text));
+				}, 500);
+				navigator.clipboard.writeText(text).then(function () {
+					if (settled) return;
+					settled = true;
+					clearTimeout(timer);
+					resolve(true);
+				}).catch(function () {
+					if (settled) return;
+					settled = true;
+					clearTimeout(timer);
+					resolve(fallbackCopyText(text));
+				});
 			});
 		}
 		return Promise.resolve(fallbackCopyText(text));
@@ -387,9 +421,9 @@
 			'<button type="button" id="hai-chat-send" class="hai-btn">Send</button>' +
 			'<button type="button" id="hai-chat-stop" class="hai-btn hai-btn-danger" style="display:none;">Stop</button>' +
 			"</div>" +
-			'<div class="hai-row" style="justify-content:space-between;">' +
-			'<span id="hai-chat-foot" class="hai-muted">Powered by hestiacp-mcp</span>' +
-			'<span class="hai-muted">Enter to send · Shift+Enter newline</span>' +
+			'<div class="hai-row" style="justify-content:space-between;flex-wrap:nowrap;">' +
+			'<span id="hai-chat-foot" class="hai-muted hai-foot-line">Powered by hestiacp-mcp</span>' +
+			'<span class="hai-muted hai-kbd-hint" style="flex-shrink:0;">Enter to send · Shift+Enter newline</span>' +
 			"</div>" +
 			"</div>" +
 			"</div>" +
@@ -546,17 +580,17 @@
 					"<tr>" +
 					"<td><code>" + escapeHtml(t.prefix) + "...</code></td>" +
 					"<td>" + escapeHtml(t.label || "-") + "</td>" +
-					"<td><code>" + escapeHtml(t.mode) + "</code></td>" +
-					'<td class="hai-muted">' + escapeHtml((t.createdAt || "").slice(0, 10)) + "</td>" +
+					'<td class="hai-nowrap"><code>' + escapeHtml(t.mode) + "</code></td>" +
+					'<td class="hai-muted hai-col-date hai-nowrap">' + escapeHtml((t.createdAt || "").slice(0, 10)) + "</td>" +
 					'<td style="text-align:right;"><button type="button" class="hai-btn hai-btn-danger" data-revoke-id="' +
 					escapeHtml(t.id) + '">Revoke</button></td>' +
 					"</tr>"
 				);
 			}).join("");
 			wrap.innerHTML =
-				'<table class="hai-table"><thead><tr><th>Prefix</th><th>Label</th><th>Mode</th><th>Created</th><th></th></tr></thead><tbody>' +
+				'<div class="hai-table-wrap" style="margin:0;"><table class="hai-table"><thead><tr><th>Prefix</th><th>Label</th><th>Mode</th><th class="hai-col-date">Created</th><th></th></tr></thead><tbody>' +
 				rows +
-				"</tbody></table>";
+				"</tbody></table></div>";
 		}
 
 		function formatModeLabel(mode) {
@@ -1129,25 +1163,27 @@
 					state.lastSetupPrompt = buildSetupPrompt(data.mcpUrl || state.mcpUrl, state.lastToken, state.user, modeVal);
 					document.getElementById("hai-mcp-label-in").value = "";
 					refreshSnippet();
+
+					var fresh = document.getElementById("hai-mcp-fresh");
+					fresh.innerHTML =
+						'<div class="hai-row" style="justify-content:space-between;align-items:center;">' +
+						'<strong id="hai-mcp-copy-status">Token generated — copying setup prompt...</strong>' +
+						'<button type="button" id="hai-mcp-copy-prompt" class="hai-btn hai-btn-ghost hai-btn-sm">Copy Prompt</button>' +
+						"</div>" +
+						'<div class="hai-muted" style="margin-top:6px;">Only its SHA-256 hash is stored on the server. Revoke anytime below.</div>';
+					fresh.style.display = "block";
+					var copyPromptBtn = document.getElementById("hai-mcp-copy-prompt");
+					if (copyPromptBtn) {
+						copyPromptBtn.addEventListener("click", function () {
+							copyText(state.lastSetupPrompt, copyPromptBtn);
+						});
+					}
 					copyToClipboard(state.lastSetupPrompt).then(function (copied) {
-						var fresh = document.getElementById("hai-mcp-fresh");
-						fresh.innerHTML =
-							'<div class="hai-row" style="justify-content:space-between;align-items:center;">' +
-							"<strong>" +
-							(copied
-								? "&#10003; Token generated &amp; setup prompt copied — paste directly into Claude, Cursor, or ChatGPT."
-								: "Token generated (shown once) — click Copy Setup Prompt below.") +
-							"</strong>" +
-							'<button type="button" id="hai-mcp-copy-prompt" class="hai-btn hai-btn-ghost hai-btn-sm">Copy Prompt</button>' +
-							"</div>" +
-							'<div class="hai-muted" style="margin-top:6px;">Only its SHA-256 hash is stored on the server. Revoke anytime below.</div>';
-						fresh.style.display = "block";
-						var copyPromptBtn = document.getElementById("hai-mcp-copy-prompt");
-						if (copyPromptBtn) {
-							copyPromptBtn.addEventListener("click", function () {
-								copyText(state.lastSetupPrompt, copyPromptBtn);
-							});
-						}
+						var statusEl = document.getElementById("hai-mcp-copy-status");
+						if (!statusEl) return;
+						statusEl.textContent = copied
+							? "\u2713 Token generated & setup prompt copied — paste directly into Claude, Cursor, or ChatGPT."
+							: "Token generated (shown once) — click Copy Prompt to copy.";
 					});
 					loadMcpState();
 				})
