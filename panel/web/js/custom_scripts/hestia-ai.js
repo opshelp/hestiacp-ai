@@ -210,16 +210,24 @@
 			".hai-alert{padding:10px 12px;border-radius:6px;font-size:13px;border:1px solid rgba(114,184,174,.45);background:rgba(15,92,86,.16);}",
 			".hai-err{border-color:rgba(224,108,96,.55);background:rgba(224,108,96,.12);color:#f3a39a;}",
 			".hai-table{width:100%;border-collapse:collapse;font-size:12.5px;}",
-			".hai-table th,.hai-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.18)));}",
+			".hai-table th,.hai-table td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.18)));word-break:normal;overflow-wrap:anywhere;}",
+			".hai-table th,.hai-table td:first-child{white-space:nowrap;}",
 			".hai-table-wrap{overflow-x:auto;margin:6px 0;}",
 			".hai-muted{opacity:.72;font-size:12px;}",
 			".hai-toolbar{display:flex;gap:6px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.2)));flex-wrap:wrap;flex-shrink:0;}",
 			".hai-messages{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;}",
-			".hai-msg{max-width:94%;padding:10px 13px;border-radius:9px;font-size:13.5px;line-height:1.5;word-break:break-word;}",
+			".hai-msg{max-width:94%;padding:10px 13px;border-radius:9px;font-size:13.5px;line-height:1.5;overflow-wrap:break-word;}",
 			".hai-msg p{margin:0 0 8px;}.hai-msg p:last-child{margin-bottom:0;}",
 			".hai-msg-user{align-self:flex-end;background:var(--hestia-ai-primary,var(--oh-primary,#0f5c56));color:#f4f7f6;border-bottom-right-radius:3px;}",
 			".hai-msg-assistant{align-self:flex-start;width:100%;max-width:100%;background:var(--oh-bg-subtle,rgba(255,255,255,.03));border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.2)));border-bottom-left-radius:3px;}",
-			".hai-tools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}",
+			".hai-tools-details{margin-bottom:8px;}",
+			".hai-tools-summary{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.75;cursor:pointer;list-style:none;user-select:none;padding:2px 0;}",
+			".hai-tools-summary::-webkit-details-marker{display:none;}",
+			".hai-tools-summary:hover{opacity:1;}",
+			".hai-tools-summary.is-warn{color:#e06c60;opacity:.92;}",
+			".hai-tools-caret{display:inline-block;font-size:10px;transition:transform .15s ease;}",
+			".hai-tools-details[open] .hai-tools-caret{transform:rotate(90deg);}",
+			".hai-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}",
 			".hai-tool-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11.5px;font-family:'IBM Plex Mono',ui-monospace,monospace;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.28)));background:var(--hestia-ai-bg,var(--oh-bg,#111212));opacity:.9;}",
 			".hai-tool-pill.is-ok{border-color:rgba(77,179,136,.45);color:#4db388;}",
 			".hai-tool-pill.is-err{border-color:rgba(224,108,96,.5);color:#e06c60;}",
@@ -233,6 +241,9 @@
 			".hai-list{margin:4px 0 8px;padding-left:20px;}",
 			".hai-list li{margin:2px 0;}",
 			".hai-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}",
+			".hai-pkg-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}",
+			".hai-pkg-opt{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.3)));background:var(--hestia-ai-bg,var(--oh-bg,#111212));font-size:12.5px;cursor:pointer;user-select:none;}",
+			".hai-pkg-opt:hover{border-color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));}",
 			"@media (max-width:520px){.hai-grid{grid-template-columns:1fr;}}"
 		].join("");
 		document.head.appendChild(style);
@@ -373,7 +384,7 @@
 			"</div>" +
 			'<div class="hai-pane" id="hai-pane-settings">' +
 			'<div class="hai-body">' +
-			'<p style="margin:0;">Configure an OpenAI-compatible LLM provider for the inbuilt HestiaCP chat. Every tool call runs through <strong>hestiacp-mcp</strong> with strict per-user isolation and human confirmation on destructive commands.</p>' +
+			'<p style="margin:0;">Configure one server-wide OpenAI-compatible API key here — every allowed account gets inbuilt AI chat out of the box with no API key setup or key exposure. Every tool call runs through <strong>hestiacp-mcp</strong> with strict per-user isolation and human confirmation on destructive commands.</p>' +
 			'<div id="hai-set-msg" class="hai-alert" style="display:none;"></div>' +
 			'<div id="hai-set-err" class="hai-alert hai-err" style="display:none;"></div>' +
 			'<div class="hai-card">' +
@@ -400,17 +411,24 @@
 			'<div class="hai-grid">' +
 			'<div><label class="hai-muted" for="hai-set-policy">Who Can Use Inbuilt Chat</label><select id="hai-set-policy" class="hai-select" style="width:100%;margin-top:4px;">' +
 			'<option value="admins">Admins only</option>' +
+			'<option value="packages">Specific HestiaCP packages (+ optional users)</option>' +
 			'<option value="allowlist">Specific users (allowlist)</option>' +
 			'<option value="all">All panel users</option>' +
 			'<option value="disabled">Disabled (MCP only)</option>' +
 			"</select></div>" +
 			'<div><label class="hai-muted" for="hai-set-rate">Rate Limit (messages / hour / user)</label><input id="hai-set-rate" type="number" min="1" max="500" class="hai-input" style="width:100%;margin-top:4px;" value="40" /></div>' +
 			"</div>" +
-			'<div id="hai-set-allowlist-wrap" style="display:none;"><label class="hai-muted" for="hai-set-allowlist">Allowed HestiaCP Usernames (comma-separated)</label><input id="hai-set-allowlist" class="hai-input" style="width:100%;margin-top:4px;" placeholder="alice, bob" /></div>' +
-			'<div class="hai-grid">' +
-			'<div><label class="hai-muted" for="hai-set-usermax">Non-Admin Max Mode</label><select id="hai-set-usermax" class="hai-select" style="width:100%;margin-top:4px;"><option value="readonly">readonly</option><option value="write">write</option></select></div>' +
-			'<div><label class="hai-muted" for="hai-set-admindef">Default Admin Mode</label><select id="hai-set-admindef" class="hai-select" style="width:100%;margin-top:4px;"><option value="readonly">readonly</option><option value="write">write</option><option value="full">full</option></select></div>' +
+			'<div id="hai-set-packages-wrap" style="display:none;">' +
+			'<label class="hai-muted">Allowed HestiaCP Packages (users on checked packages get AI chat automatically)</label>' +
+			'<div id="hai-set-packages-list" class="hai-pkg-grid"></div>' +
+			'<div style="margin-top:8px;"><label class="hai-muted" for="hai-set-packages-extra">Additional Package Names (optional, comma-separated)</label><input id="hai-set-packages-extra" class="hai-input" style="width:100%;margin-top:4px;" placeholder="e.g. pro-plan, agency" /></div>' +
 			"</div>" +
+			'<div id="hai-set-allowlist-wrap" style="display:none;"><label id="hai-set-allowlist-label" class="hai-muted" for="hai-set-allowlist">Allowed HestiaCP Usernames (comma-separated)</label><input id="hai-set-allowlist" class="hai-input" style="width:100%;margin-top:4px;" placeholder="alice, bob" /></div>' +
+			'<div class="hai-grid">' +
+			'<div><label class="hai-muted" for="hai-set-usermax">Non-Admin Max Mode</label><select id="hai-set-usermax" class="hai-select" style="width:100%;margin-top:4px;"><option value="readonly">Read-only (readonly)</option><option value="write">Read &amp; edit (write)</option></select></div>' +
+			'<div><label class="hai-muted" for="hai-set-userdef">Default Non-Admin Mode</label><select id="hai-set-userdef" class="hai-select" style="width:100%;margin-top:4px;"><option value="readonly">Read-only (readonly)</option><option value="write">Read &amp; edit (write)</option></select></div>' +
+			"</div>" +
+			'<div><label class="hai-muted" for="hai-set-admindef">Default Admin Mode</label><select id="hai-set-admindef" class="hai-select" style="width:100%;margin-top:4px;"><option value="readonly">Read-only (readonly)</option><option value="write">Read &amp; edit (write)</option><option value="full">Full admin (full)</option></select></div>' +
 			"</div>" +
 			'<div class="hai-row" style="justify-content:flex-end;">' +
 			'<button type="button" id="hai-set-test" class="hai-btn hai-btn-ghost">Test Connection</button>' +
@@ -433,6 +451,9 @@
 			chat: {
 				allowed: false,
 				configured: false,
+				policy: "admins",
+				userPackage: "",
+				availablePackages: [],
 				model: "",
 				allowedModes: ["readonly"],
 				mode: "readonly",
@@ -496,8 +517,70 @@
 				"</tbody></table>";
 		}
 
-		function populateSettingsForm(settings) {
+		function formatModeLabel(mode) {
+			if (mode === "write") return "Read & edit";
+			if (mode === "full") return "Full admin";
+			return "Read-only";
+		}
+
+		function updatePolicyFieldVisibility(policy) {
+			var showPackages = policy === "packages";
+			var showAllowlist = policy === "allowlist" || policy === "packages";
+			document.getElementById("hai-set-packages-wrap").style.display = showPackages ? "block" : "none";
+			document.getElementById("hai-set-allowlist-wrap").style.display = showAllowlist ? "block" : "none";
+			document.getElementById("hai-set-allowlist-label").textContent =
+				policy === "packages"
+					? "Optional Extra Allowed Usernames (comma-separated)"
+					: "Allowed HestiaCP Usernames (comma-separated)";
+		}
+
+		function syncUserDefaultModeOptions() {
+			var maxSel = document.getElementById("hai-set-usermax");
+			var defSel = document.getElementById("hai-set-userdef");
+			var writeOpt = defSel.querySelector('option[value="write"]');
+			if (writeOpt) writeOpt.disabled = maxSel.value === "readonly";
+			if (maxSel.value === "readonly" && defSel.value === "write") {
+				defSel.value = "readonly";
+			}
+		}
+
+		function renderPackageCheckboxes(availablePackages, selectedPackages) {
+			var wrap = document.getElementById("hai-set-packages-list");
+			var avail = Array.isArray(availablePackages) ? availablePackages : [];
+			var selectedSet = {};
+			(selectedPackages || []).forEach(function (p) {
+				selectedSet[String(p).toLowerCase()] = true;
+			});
+			var availSet = {};
+			avail.forEach(function (p) {
+				availSet[String(p).toLowerCase()] = true;
+			});
+
+			if (avail.length === 0) {
+				wrap.innerHTML = '<span class="hai-muted">No HestiaCP packages detected; enter package names below.</span>';
+			} else {
+				wrap.innerHTML = avail.map(function (pkg) {
+					var checked = selectedSet[pkg.toLowerCase()] ? " checked" : "";
+					return (
+						'<label class="hai-pkg-opt">' +
+						'<input type="checkbox" data-pkg-check="' + escapeHtml(pkg) + '"' + checked + " />" +
+						"<span>" + escapeHtml(pkg) + "</span>" +
+						"</label>"
+					);
+				}).join("");
+			}
+
+			var extra = (selectedPackages || []).filter(function (p) {
+				return !availSet[String(p).toLowerCase()];
+			});
+			document.getElementById("hai-set-packages-extra").value = extra.join(", ");
+		}
+
+		function populateSettingsForm(settings, availablePackages) {
 			if (!settings) return;
+			if (Array.isArray(availablePackages)) {
+				state.chat.availablePackages = availablePackages;
+			}
 			var llm = settings.llm || {};
 			document.getElementById("hai-set-baseurl").value = llm.baseUrl || "";
 			document.getElementById("hai-set-apikey").value = "";
@@ -509,10 +592,12 @@
 			document.getElementById("hai-set-fallback").value = llm.fallbackModel || "";
 			document.getElementById("hai-set-policy").value = settings.policy || "admins";
 			document.getElementById("hai-set-allowlist").value = (settings.allowlist || []).join(", ");
-			document.getElementById("hai-set-allowlist-wrap").style.display =
-				settings.policy === "allowlist" ? "block" : "none";
+			renderPackageCheckboxes(state.chat.availablePackages, settings.allowedPackages || []);
+			updatePolicyFieldVisibility(settings.policy || "admins");
 			document.getElementById("hai-set-rate").value = String(settings.rateLimitPerHour || 40);
 			document.getElementById("hai-set-usermax").value = settings.userMaxMode || "readonly";
+			document.getElementById("hai-set-userdef").value = settings.defaultUserMode || "readonly";
+			syncUserDefaultModeOptions();
 			document.getElementById("hai-set-admindef").value = settings.defaultAdminMode || "readonly";
 		}
 
@@ -532,9 +617,14 @@
 			var wrap = document.getElementById("hai-chat-messages");
 
 			if (!state.chat.allowed) {
+				var disabledReason = state.chat.policy === "packages" && state.chat.userPackage
+					? "Inbuilt AI chat is included on selected hosting packages (your account is on <code>" +
+					  escapeHtml(state.chat.userPackage) +
+					  "</code>). Contact your administrator to enable it for your package, or connect your own client via MCP."
+					: "Inbuilt AI chat is currently disabled for this account.";
 				wrap.innerHTML =
 					'<div class="hai-card">' +
-					'<p style="margin:0 0 8px;">Inbuilt AI chat is currently disabled for this account.</p>' +
+					'<p style="margin:0 0 8px;">' + disabledReason + "</p>" +
 					(state.role === "admin"
 						? '<button type="button" class="hai-btn hai-btn-sm" data-goto-tab="settings">Enable in Settings</button>'
 						: '<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-goto-tab="mcp">Connect via MCP instead</button>') +
@@ -588,15 +678,41 @@
 				}
 				var toolsHtml = "";
 				if (Array.isArray(m.toolEvents) && m.toolEvents.length > 0) {
+					var runningEv = null;
+					var errCount = 0;
+					m.toolEvents.forEach(function (ev) {
+						if (ev.running) runningEv = ev;
+						else if (!ev.ok && !ev.requiresConfirm) errCount += 1;
+					});
+					var total = m.toolEvents.length;
+					var summaryLabel;
+					var summaryIcon;
+					if (runningEv) {
+						summaryIcon = "&#9203;";
+						summaryLabel = "Running " + escapeHtml(runningEv.command || runningEv.name || "check") +
+							" (" + total + (total === 1 ? " action)" : " actions)");
+					} else if (errCount > 0) {
+						summaryIcon = "&#9888;";
+						summaryLabel = "Ran " + total + (total === 1 ? " action" : " actions") +
+							" (" + errCount + " warning" + (errCount === 1 ? "" : "s") + ")";
+					} else {
+						summaryIcon = "&#10003;";
+						summaryLabel = "Ran " + total + (total === 1 ? " action" : " actions");
+					}
+					var pillsHtml = m.toolEvents.map(function (ev) {
+						var cls = ev.running ? "" : ev.ok ? " is-ok" : " is-err";
+						var icon = ev.running ? "&#9203;" : ev.ok ? "&#10003;" : "&#9888;";
+						var label = ev.command || ev.name || "mcp";
+						return '<span class="hai-tool-pill' + cls + '" title="' + escapeHtml(ev.summary || label) + '">' + icon + " " + escapeHtml(label) + "</span>";
+					}).join("");
 					toolsHtml =
-						'<div class="hai-tools">' +
-						m.toolEvents.map(function (ev) {
-							var cls = ev.running ? "" : ev.ok ? " is-ok" : " is-err";
-							var icon = ev.running ? "&#9203;" : ev.ok ? "&#10003;" : "&#9888;";
-							var label = ev.command || ev.name || "mcp";
-							return '<span class="hai-tool-pill' + cls + '" title="' + escapeHtml(ev.summary || label) + '">' + icon + " " + escapeHtml(label) + "</span>";
-						}).join("") +
-						"</div>";
+						'<details class="hai-tools-details">' +
+						'<summary class="hai-tools-summary' + (errCount > 0 && !runningEv ? " is-warn" : "") + '">' +
+						'<span class="hai-tools-caret">&#9654;</span> ' +
+						summaryIcon + " " + summaryLabel +
+						"</summary>" +
+						'<div class="hai-tools">' + pillsHtml + "</div>" +
+						"</details>";
 				}
 				var bodyHtml = m.content ? renderMarkdown(m.content) : (m.streaming ? '<span class="hai-muted">Thinking...</span>' : "");
 				return '<div class="hai-msg hai-msg-assistant">' + toolsHtml + bodyHtml + "</div>";
@@ -664,6 +780,8 @@
 					}
 					state.chat.allowed = Boolean(data.allowed);
 					state.chat.configured = Boolean(data.configured);
+					state.chat.policy = data.policy || "admins";
+					state.chat.userPackage = data.userPackage || "";
 					state.chat.model = data.model || "";
 					state.chat.allowedModes = data.allowedModes || ["readonly"];
 					if (state.chat.allowedModes.indexOf(state.chat.mode) < 0) {
@@ -673,8 +791,9 @@
 					var modeSel = document.getElementById("hai-chat-mode");
 					modeSel.innerHTML = state.chat.allowedModes.map(function (m) {
 						var sel = m === state.chat.mode ? " selected" : "";
-						return '<option value="' + escapeHtml(m) + '"' + sel + ">" + escapeHtml(m) + "</option>";
+						return '<option value="' + escapeHtml(m) + '"' + sel + ">" + escapeHtml(formatModeLabel(m)) + "</option>";
 					}).join("");
+					modeSel.disabled = state.chat.allowedModes.length <= 1;
 
 					var showChat = data.allowed || data.role === "admin";
 					document.getElementById("hai-tab-btn-chat").style.display = showChat ? "inline-block" : "none";
@@ -687,7 +806,7 @@
 						setActiveTab("mcp");
 					}
 
-					if (data.settings) populateSettingsForm(data.settings);
+					if (data.settings) populateSettingsForm(data.settings, data.availablePackages);
 					renderSessionSelect();
 					renderChatMessages();
 					updateComposerControls();
@@ -1101,9 +1220,9 @@
 		});
 
 		document.getElementById("hai-set-policy").addEventListener("change", function () {
-			document.getElementById("hai-set-allowlist-wrap").style.display =
-				this.value === "allowlist" ? "block" : "none";
+			updatePolicyFieldVisibility(this.value);
 		});
+		document.getElementById("hai-set-usermax").addEventListener("change", syncUserDefaultModeOptions);
 
 		document.getElementById("hai-pane-settings").addEventListener("click", function (e) {
 			var pBtn = e.target.closest("[data-preset]");
@@ -1115,10 +1234,21 @@
 		});
 
 		function collectSettingsPayload() {
+			var selectedPkgs = [];
+			document.querySelectorAll("#hai-set-packages-list input[data-pkg-check]:checked").forEach(function (cb) {
+				selectedPkgs.push(cb.getAttribute("data-pkg-check"));
+			});
+			var extraPkgs = document.getElementById("hai-set-packages-extra").value.split(/[\s,]+/);
+			extraPkgs.forEach(function (p) {
+				var clean = p.trim();
+				if (clean) selectedPkgs.push(clean);
+			});
 			return {
 				policy: document.getElementById("hai-set-policy").value,
+				allowedPackages: selectedPkgs,
 				allowlist: document.getElementById("hai-set-allowlist").value,
 				userMaxMode: document.getElementById("hai-set-usermax").value,
+				defaultUserMode: document.getElementById("hai-set-userdef").value,
 				defaultAdminMode: document.getElementById("hai-set-admindef").value,
 				rateLimitPerHour: Number(document.getElementById("hai-set-rate").value) || 40,
 				llm: {
@@ -1187,7 +1317,7 @@
 						showSettingsFeedback("", data.error || "Failed to save settings.");
 						return;
 					}
-					if (data.settings) populateSettingsForm(data.settings);
+					if (data.settings) populateSettingsForm(data.settings, data.availablePackages);
 					showSettingsFeedback("Settings saved and applied live (no restart needed).", "");
 					loadChatStatus();
 				})

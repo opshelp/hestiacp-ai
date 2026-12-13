@@ -11,8 +11,22 @@ include $_SERVER["DOCUMENT_ROOT"] . "/inc/main.php";
 header("Cache-Control: no-store");
 header("X-Content-Type-Options: nosniff");
 
+// HestiaCP's stock nginx.conf sets fastcgi_intercept_errors on for 403/404/410/5xx.
+// Mapping intercepted error statuses to 400 for JSON API replies keeps error payloads
+// intact without editing nginx.conf (preserving HestiaCP upgrade safety).
+function nginx_safe_json_status(int $status): int {
+	if ($status === 403 || $status === 404 || $status === 410 || ($status >= 500 && $status <= 505)) {
+		return 400;
+	}
+	return $status > 0 ? $status : 400;
+}
+
 function send_json(int $status, array $payload): void {
-	http_response_code($status);
+	$safeStatus = nginx_safe_json_status($status);
+	if ($safeStatus !== $status && !isset($payload["httpStatus"])) {
+		$payload["httpStatus"] = $status;
+	}
+	http_response_code($safeStatus);
 	header("Content-Type: application/json; charset=utf-8");
 	echo json_encode($payload);
 	exit;
@@ -149,7 +163,7 @@ function proxy_chat_json(string $method, string $url, string $ticket, ?string $b
 	}
 	$status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
 	curl_close($ch);
-	http_response_code($status > 0 ? $status : 502);
+	http_response_code(nginx_safe_json_status($status > 0 ? $status : 502));
 	header("Content-Type: application/json; charset=utf-8");
 	echo $resp;
 	exit;
@@ -199,9 +213,10 @@ function proxy_chat_sse(string $url, string $ticket, string $mcpToken, string $b
 		CURLOPT_WRITEFUNCTION => static function ($curl, string $chunk) use (&$headersSent, &$upstreamStatus, &$upstreamContentType): int {
 			if (!$headersSent) {
 				$headersSent = true;
-				http_response_code($upstreamStatus);
+				$isSse = (stripos($upstreamContentType, "text/event-stream") !== false);
+				http_response_code($isSse ? $upstreamStatus : nginx_safe_json_status($upstreamStatus));
 				header("Content-Type: " . $upstreamContentType);
-				if (stripos($upstreamContentType, "text/event-stream") !== false) {
+				if ($isSse) {
 					header("Cache-Control: no-cache, no-store, no-transform");
 					header("X-Accel-Buffering: no");
 				}
@@ -244,6 +259,7 @@ if ($method === "GET" && ($action === "" || $action === "status")) {
 		$settingsRes = run_chat_helper(["get-settings", $effectiveUser]);
 		if (($settingsRes["_rc"] ?? 1) === 0 && !empty($settingsRes["ok"])) {
 			$res["settings"] = $settingsRes["settings"] ?? null;
+			$res["availablePackages"] = $settingsRes["availablePackages"] ?? [];
 		}
 	}
 	send_json(200, $res);

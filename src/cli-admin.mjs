@@ -3,9 +3,10 @@
 // Keeps the LLM API key, IPC signing key, and MCP session HMAC key out of PHP/hestiaweb.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   clampMode,
+  isValidPackageName,
   isValidUsername,
   mintChatTicket,
   normalizeChatConfig,
@@ -27,6 +28,19 @@ function outJson(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
 }
 
+function listAvailablePackages(packagesDir) {
+  if (!packagesDir || !existsSync(packagesDir)) return [];
+  try {
+    return readdirSync(packagesDir)
+      .filter((name) => name.endsWith('.pkg'))
+      .map((name) => name.slice(0, -4))
+      .filter((name) => name !== 'system' && isValidPackageName(name))
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
 function main() {
   const argv = process.argv.slice(2);
   const action = argv[0];
@@ -34,20 +48,26 @@ function main() {
   const ipcKeyFile = parseFlag(argv, '--ipc-key') || '/etc/hestia-ai/ipc.key';
   const sessionKeyFile = parseFlag(argv, '--session-key') || '/etc/hestiacp-mcp/session-hmac.key';
   const mcpEntry = parseFlag(argv, '--mcp-entry') || '/opt/hestiacp-mcp/dist/index.js';
+  const packagesDir = parseFlag(argv, '--packages-dir') || '/usr/local/hestia/data/packages';
 
   if (action === 'status') {
     const user = parseFlag(argv, '--user') || '';
     const role = parseFlag(argv, '--role') === 'admin' ? 'admin' : 'user';
+    const userPackage = (parseFlag(argv, '--package') || '').trim();
     if (!isValidUsername(user)) throw new Error('Invalid username.');
     const cfg = readChatConfig(configFile);
-    const access = resolveUserChatAccess(cfg, user, role);
+    const access = resolveUserChatAccess(cfg, user, role, userPackage);
     outJson({ ok: true, user, role, ...access });
     return;
   }
 
   if (action === 'get-settings') {
     const cfg = readChatConfig(configFile);
-    outJson({ ok: true, settings: toPublicSettings(cfg) });
+    outJson({
+      ok: true,
+      settings: toPublicSettings(cfg),
+      availablePackages: listAvailablePackages(packagesDir),
+    });
     return;
   }
 
@@ -57,20 +77,25 @@ function main() {
     const current = readChatConfig(configFile);
     const next = normalizeChatConfig(incoming, current);
     writeChatConfigAtomic(configFile, next);
-    outJson({ ok: true, settings: toPublicSettings(next) });
+    outJson({
+      ok: true,
+      settings: toPublicSettings(next),
+      availablePackages: listAvailablePackages(packagesDir),
+    });
     return;
   }
 
   if (action === 'mint-ticket') {
     const user = parseFlag(argv, '--user') || '';
     const role = parseFlag(argv, '--role') === 'admin' ? 'admin' : 'user';
+    const userPackage = (parseFlag(argv, '--package') || '').trim();
     const requestedMode = parseFlag(argv, '--mode') || 'readonly';
     const includeMcp = argv.includes('--with-mcp');
     const adminBypassPolicy = argv.includes('--admin-bypass');
     if (!isValidUsername(user)) throw new Error('Invalid username.');
 
     const cfg = readChatConfig(configFile);
-    const access = resolveUserChatAccess(cfg, user, role);
+    const access = resolveUserChatAccess(cfg, user, role, userPackage);
     if (!access.allowed && !(adminBypassPolicy && role === 'admin')) {
       throw new Error('Inbuilt AI chat is not enabled for this account.');
     }
@@ -81,6 +106,7 @@ function main() {
       user,
       role,
       mode: effectiveMode,
+      pkg: access.userPackage || '',
       ttlSeconds: 300,
     });
 

@@ -5,9 +5,10 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-export const CHAT_POLICIES = ['disabled', 'admins', 'allowlist', 'all'];
+export const CHAT_POLICIES = ['disabled', 'admins', 'packages', 'allowlist', 'all'];
 export const CHAT_MODES = ['readonly', 'write', 'full'];
 export const USERNAME_REGEX = /^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,31}$/;
+export const PACKAGE_REGEX = /^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,63}$/;
 
 const MODE_RANK = { readonly: 0, write: 1, full: 2 };
 const TICKET_PREFIX = 'hct_';
@@ -18,6 +19,7 @@ const MAX_TICKET_TTL_SECONDS = 900;
 export const DEFAULT_CHAT_CONFIG = Object.freeze({
   version: 1,
   policy: 'admins',
+  allowedPackages: [],
   allowlist: [],
   userMaxMode: 'readonly',
   adminMaxMode: 'full',
@@ -41,6 +43,10 @@ export function clampMode(requested, ceiling) {
 
 export function isValidUsername(user) {
   return typeof user === 'string' && USERNAME_REGEX.test(user) && !user.includes('..');
+}
+
+export function isValidPackageName(pkg) {
+  return typeof pkg === 'string' && PACKAGE_REGEX.test(pkg) && !pkg.includes('..');
 }
 
 function isBlockedPrivateHost(hostname) {
@@ -88,6 +94,26 @@ export function normalizeChatConfig(raw, existingConfig = DEFAULT_CHAT_CONFIG) {
   const srcLlm = src.llm && typeof src.llm === 'object' ? src.llm : {};
 
   const policy = CHAT_POLICIES.includes(src.policy) ? src.policy : prev.policy || 'admins';
+
+  const rawPackages = Array.isArray(src.allowedPackages)
+    ? src.allowedPackages
+    : typeof src.allowedPackages === 'string'
+      ? src.allowedPackages.split(/[\s,]+/)
+      : prev.allowedPackages || [];
+  const allowedPackages = [];
+  const seenPackages = new Set();
+  for (const item of rawPackages) {
+    const clean = String(item || '').trim();
+    if (!clean) continue;
+    if (!isValidPackageName(clean)) {
+      throw new Error(`Invalid package name in allowedPackages: "${clean}".`);
+    }
+    const lower = clean.toLowerCase();
+    if (!seenPackages.has(lower)) {
+      seenPackages.add(lower);
+      allowedPackages.push(clean);
+    }
+  }
 
   const rawAllow = Array.isArray(src.allowlist)
     ? src.allowlist
@@ -144,6 +170,7 @@ export function normalizeChatConfig(raw, existingConfig = DEFAULT_CHAT_CONFIG) {
   return {
     version: 1,
     policy,
+    allowedPackages,
     allowlist,
     userMaxMode,
     adminMaxMode,
@@ -170,6 +197,7 @@ export function maskApiKey(apiKey) {
 export function toPublicSettings(config) {
   return {
     policy: config.policy,
+    allowedPackages: [...(config.allowedPackages || [])],
     allowlist: [...config.allowlist],
     userMaxMode: config.userMaxMode,
     adminMaxMode: config.adminMaxMode,
@@ -199,17 +227,29 @@ export function isLlmConfigured(config) {
   }
 }
 
-export function resolveUserChatAccess(config, user, role) {
+export function resolveUserChatAccess(config, user, role, userPackage = '') {
   const isAdmin = role === 'admin';
   const configured = isLlmConfigured(config);
   const policy = config.policy;
+  const cleanPkg = isValidPackageName(String(userPackage || '').trim())
+    ? String(userPackage).trim()
+    : '';
+  const inAllowlist = (config.allowlist || []).some(
+    (u) => u.toLowerCase() === String(user).toLowerCase(),
+  );
+  const inAllowedPackages =
+    Boolean(cleanPkg) &&
+    (config.allowedPackages || []).some((p) => p.toLowerCase() === cleanPkg.toLowerCase());
+
   let allowed = false;
   if (policy === 'all') {
     allowed = true;
   } else if (policy === 'admins') {
     allowed = isAdmin;
+  } else if (policy === 'packages') {
+    allowed = isAdmin || inAllowedPackages || inAllowlist;
   } else if (policy === 'allowlist') {
-    allowed = isAdmin || config.allowlist.some((u) => u.toLowerCase() === String(user).toLowerCase());
+    allowed = isAdmin || inAllowlist;
   }
 
   const maxMode = isAdmin ? clampMode(config.adminMaxMode, 'full') : clampMode(config.userMaxMode, 'write');
@@ -221,6 +261,7 @@ export function resolveUserChatAccess(config, user, role) {
     allowed,
     configured,
     policy,
+    ...(cleanPkg ? { userPackage: cleanPkg } : {}),
     maxMode,
     allowedModes,
     defaultMode,
@@ -287,12 +328,16 @@ function signTicketPayload(keyBuf, payloadB64) {
     .digest();
 }
 
-export function mintChatTicket({ ipcKeyFile, user, role, mode, ttlSeconds = 300, nowMs = Date.now() }) {
+export function mintChatTicket({ ipcKeyFile, user, role, mode, pkg = '', ttlSeconds = 300, nowMs = Date.now() }) {
   if (!isValidUsername(user)) {
     throw new Error(`Invalid username "${user}".`);
   }
   if (role !== 'user' && role !== 'admin') {
     throw new Error(`Invalid role "${role}".`);
+  }
+  const cleanPkg = String(pkg || '').trim();
+  if (cleanPkg && !isValidPackageName(cleanPkg)) {
+    throw new Error(`Invalid package name "${cleanPkg}".`);
   }
   const clampedMode = role === 'user' ? clampMode(mode, 'write') : clampMode(mode, 'full');
   const ttl = Math.max(10, Math.min(MAX_TICKET_TTL_SECONDS, Math.trunc(ttlSeconds)));
@@ -302,6 +347,7 @@ export function mintChatTicket({ ipcKeyFile, user, role, mode, ttlSeconds = 300,
     u: user,
     r: role,
     m: clampedMode,
+    ...(cleanPkg ? { p: cleanPkg } : {}),
     iat: nowSec,
     exp: nowSec + ttl,
     jti: randomBytes(8).toString('hex'),
@@ -371,6 +417,7 @@ export class TicketVerifier {
     if (!isValidUsername(payload.u)) return undefined;
     if (payload.r !== 'user' && payload.r !== 'admin') return undefined;
     if (!CHAT_MODES.includes(payload.m)) return undefined;
+    if (payload.p !== undefined && !isValidPackageName(payload.p)) return undefined;
     const nowSec = Math.floor(nowMs / 1000);
     if (
       typeof payload.iat !== 'number' ||
@@ -385,6 +432,7 @@ export class TicketVerifier {
       user: payload.u,
       role: payload.r,
       mode: payload.r === 'user' ? clampMode(payload.m, 'write') : payload.m,
+      pkg: typeof payload.p === 'string' ? payload.p : '',
       jti: String(payload.jti || ''),
     };
   }

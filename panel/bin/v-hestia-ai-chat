@@ -44,6 +44,12 @@ if [ ! -f "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf" ]; then
 	exit 3
 fi
 
+USER_PACKAGE=$(awk -F"'" '/^PACKAGE=/ { print $2; exit }' "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf" 2>/dev/null || true)
+if [[ ! "$USER_PACKAGE" =~ ^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,63}$ ]] || [[ "$USER_PACKAGE" == *".."* ]]; then
+	USER_PACKAGE=""
+fi
+PACKAGES_DIR="${HESTIA_ROOT}/data/packages"
+
 require_admin() {
 	if ! grep -qx "ROLE='admin'" "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf"; then
 		echo '{"ok":false,"error":"Admin role is restricted to HestiaCP administrator accounts."}' >&2
@@ -71,15 +77,18 @@ case "$ACTION" in
 		exec "$NODE_BIN" "$CLI_ENTRY" status \
 			--config "$CONFIG_FILE" \
 			--user "$USER_ARG" \
-			--role "$ROLE_ARG"
+			--role "$ROLE_ARG" \
+			--package "$USER_PACKAGE"
 		;;
 	get-settings)
 		require_admin
-		exec "$NODE_BIN" "$CLI_ENTRY" get-settings --config "$CONFIG_FILE"
+		exec "$NODE_BIN" "$CLI_ENTRY" get-settings \
+			--config "$CONFIG_FILE" \
+			--packages-dir "$PACKAGES_DIR"
 		;;
 	save-settings)
 		require_admin
-		OUT=$("$NODE_BIN" "$CLI_ENTRY" save-settings --config "$CONFIG_FILE")
+		OUT=$("$NODE_BIN" "$CLI_ENTRY" save-settings --config "$CONFIG_FILE" --packages-dir "$PACKAGES_DIR")
 		fix_config_perms
 		printf '%s\n' "$OUT"
 		;;
@@ -102,7 +111,7 @@ case "$ACTION" in
 			echo '{"ok":false,"error":"Invalid mode."}' >&2
 			exit 2
 		fi
-		ARGS=(mint-ticket --config "$CONFIG_FILE" --ipc-key "$IPC_KEY_FILE" --session-key "$SESSION_KEY_FILE" --mcp-entry "$MCP_ENTRY" --user "$USER_ARG" --role "$ROLE_ARG" --mode "$MODE_ARG")
+		ARGS=(mint-ticket --config "$CONFIG_FILE" --ipc-key "$IPC_KEY_FILE" --session-key "$SESSION_KEY_FILE" --mcp-entry "$MCP_ENTRY" --user "$USER_ARG" --role "$ROLE_ARG" --package "$USER_PACKAGE" --mode "$MODE_ARG")
 		if [ "$EXTRA_ARG" = "with-mcp" ]; then
 			ARGS+=(--with-mcp)
 		elif [ "$EXTRA_ARG" = "admin-bypass" ]; then

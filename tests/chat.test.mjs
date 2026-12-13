@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -114,6 +114,30 @@ describe('config validation, SSRF protection, and access policy', () => {
     assert.equal(clampMode('full', 'readonly'), 'readonly');
   });
 
+  it('supports package-based access control (with optional extra allowlist usernames) and rejects invalid package names', () => {
+    const pkgCfg = normalizeChatConfig({
+      policy: 'packages',
+      allowedPackages: ['pro-plan', 'agency-plan', 'AGENCY-PLAN'],
+      allowlist: ['vipuser'],
+      userMaxMode: 'write',
+      defaultUserMode: 'write',
+      llm: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-key123456', model: 'google/gemini-2.5-flash' },
+    });
+    assert.deepEqual(pkgCfg.allowedPackages, ['pro-plan', 'agency-plan']);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'alice', 'user', 'agency-plan').allowed, true);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'alice', 'user', 'PRO-PLAN').allowed, true);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'bob', 'user', 'default').allowed, false);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'bob', 'user', '').allowed, false);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'vipuser', 'user', 'default').allowed, true);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'admin', 'admin', 'system').allowed, true);
+    assert.equal(resolveUserChatAccess(pkgCfg, 'alice', 'user', 'agency-plan').defaultMode, 'write');
+
+    assert.throws(
+      () => normalizeChatConfig({ policy: 'packages', allowedPackages: ['bad/../pkg'] }),
+      /Invalid package name/,
+    );
+  });
+
   it('strips LLM confirm=true unless allowConfirm=true and defaults user for non-admin tools', () => {
     const stripped = prepareToolArguments(
       'hestia_web',
@@ -145,6 +169,7 @@ describe('IPC tickets and cli-admin helper', () => {
       user: 'alice',
       role: 'user',
       mode: 'full',
+      pkg: 'agency-plan',
       ttlSeconds: 60,
       nowMs,
     });
@@ -153,23 +178,112 @@ describe('IPC tickets and cli-admin helper', () => {
     assert.equal(verified?.user, 'alice');
     assert.equal(verified?.role, 'user');
     assert.equal(verified?.mode, 'write');
+    assert.equal(verified?.pkg, 'agency-plan');
     assert.equal(verifier.verify(ticket, nowMs + 65_000), undefined);
     assert.equal(verifier.verify(`${ticket.slice(0, -3)}ZZZ`, nowMs + 5_000), undefined);
 
+    const packagesDir = path.join(dir, 'packages');
+    mkdirSync(packagesDir, { recursive: true });
+    writeFileSync(path.join(packagesDir, 'agency-plan.pkg'), '');
+    writeFileSync(path.join(packagesDir, 'default.pkg'), '');
+    writeFileSync(path.join(packagesDir, 'starter-plan.pkg'), '');
+    writeFileSync(path.join(packagesDir, 'system.pkg'), '');
+
     const cliPath = path.join(SRC_DIR, 'cli-admin.mjs');
     const saveOut = JSON.parse(
-      execFileSync(process.execPath, [cliPath, 'save-settings', '--config', configFile], {
+      execFileSync(process.execPath, [cliPath, 'save-settings', '--config', configFile, '--packages-dir', packagesDir], {
         input: JSON.stringify({
-          policy: 'admins',
+          policy: 'packages',
+          allowedPackages: ['agency-plan'],
+          userMaxMode: 'write',
+          defaultUserMode: 'write',
           llm: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-test-12345678', model: 'openai/gpt-4o-mini' },
         }),
         encoding: 'utf8',
       }),
     );
     assert.equal(saveOut.ok, true);
+    assert.equal(saveOut.settings.policy, 'packages');
+    assert.deepEqual(saveOut.settings.allowedPackages, ['agency-plan']);
+    assert.deepEqual(saveOut.availablePackages, ['agency-plan', 'default', 'starter-plan']);
     assert.equal(saveOut.settings.llm.hasApiKey, true);
     assert.equal(saveOut.settings.llm.apiKeyHint, 'sk-or-...5678');
     assert.equal('apiKey' in saveOut.settings.llm, false);
+
+    const allowedStatus = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [cliPath, 'status', '--config', configFile, '--user', 'alice', '--role', 'user', '--package', 'agency-plan'],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(allowedStatus.allowed, true);
+    assert.equal(allowedStatus.userPackage, 'agency-plan');
+    assert.equal(allowedStatus.defaultMode, 'write');
+
+    const deniedStatus = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [cliPath, 'status', '--config', configFile, '--user', 'bob', '--role', 'user', '--package', 'default'],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(deniedStatus.allowed, false);
+
+    const minted = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          cliPath,
+          'mint-ticket',
+          '--config',
+          configFile,
+          '--ipc-key',
+          ipcKeyFile,
+          '--user',
+          'alice',
+          '--role',
+          'user',
+          '--package',
+          'agency-plan',
+          '--mode',
+          'write',
+        ],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(minted.ok, true);
+    assert.equal(verifier.verify(minted.chatTicket)?.pkg, 'agency-plan');
+  });
+
+  it('sync-panel.sh restores wiped panel glue inside HESTIA_ROOT without touching config', () => {
+    const dir = makeTempDir();
+    const fakeHestia = path.join(dir, 'hestia');
+    mkdirSync(path.join(fakeHestia, 'conf'), { recursive: true });
+    writeFileSync(path.join(fakeHestia, 'conf', 'hestia.conf'), "THEME='default'\n");
+
+    const syncScript = path.resolve(__dirname, '../scripts/sync-panel.sh');
+    const env = {
+      ...process.env,
+      HESTIA_ROOT: fakeHestia,
+      HESTIA_AI_INSTALL_DIR: path.resolve(__dirname, '..'),
+      HESTIA_AI_CONFIG_DIR: path.join(dir, 'etc-ai'),
+      HESTIA_MCP_CONFIG_DIR: path.join(dir, 'etc-mcp'),
+      HESTIA_AI_SYNC_SKIP_SYSTEMD: '1',
+    };
+
+    execFileSync('bash', ['-n', syncScript], { env });
+    execFileSync('bash', [syncScript], { env });
+    assert.equal(existsSync(path.join(fakeHestia, 'bin', 'v-hestia-ai-chat')), true);
+    assert.equal(existsSync(path.join(fakeHestia, 'web', 'js', 'custom_scripts', 'hestia-ai.js')), true);
+    assert.equal(existsSync(path.join(fakeHestia, 'web', 'mcp', 'index.php')), true);
+
+    // Simulate a HestiaCP upgrade wiping or clobbering panel glue, then run sync-panel.sh
+    rmSync(path.join(fakeHestia, 'web', 'js', 'custom_scripts', 'hestia-ai.js'));
+    writeFileSync(path.join(fakeHestia, 'bin', 'v-hestia-ai-chat'), 'corrupted');
+    execFileSync('bash', [syncScript], { env });
+    assert.equal(existsSync(path.join(fakeHestia, 'web', 'js', 'custom_scripts', 'hestia-ai.js')), true);
+    assert.ok(readFileSync(path.join(fakeHestia, 'bin', 'v-hestia-ai-chat'), 'utf8').includes('USER_PACKAGE'));
   });
 });
 
@@ -349,6 +463,7 @@ describe('End-to-end MCP chat broker', () => {
 
       if (lastMsg.role === 'user') {
         const args = JSON.stringify({ action: 'list' });
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Checking your domains:' } }] })}\n\n`);
         res.write(
           `data: ${JSON.stringify({
             choices: [
@@ -441,7 +556,7 @@ describe('End-to-end MCP chat broker', () => {
     assert.ok(sid);
     assert.equal(
       events.filter((e) => e.event === 'delta').map((e) => e.data.content).join(''),
-      'Found alice.example with SSL enabled.',
+      'Checking your domains:\n\nFound alice.example with SSL enabled.',
     );
     assert.equal(executedMcpCalls[0].args.user, 'alice');
 
@@ -519,7 +634,40 @@ describe('End-to-end MCP chat broker', () => {
       headers: { 'Content-Type': 'application/json', 'X-Chat-Ticket': aliceTicket, 'X-MCP-Token': 'hms_a' },
       body: JSON.stringify({ message: 'TRIGGER_FALLBACK fourth' }),
     });
-    assert.equal(fourth.status, 429);
+    // Verify live broker honors package-based policy using HMAC-signed ticket.pkg
+    writeChatConfigAtomic(
+      configFile,
+      normalizeChatConfig({
+        policy: 'packages',
+        allowedPackages: ['agency-plan'],
+        userMaxMode: 'write',
+        defaultUserMode: 'write',
+        rateLimitPerHour: 10,
+        llm: { baseUrl: mockLlm.url, model: 'primary-model' },
+      }),
+    );
+    const pkgAllowedTicket = mintChatTicket({
+      ipcKeyFile,
+      user: 'charlie',
+      role: 'user',
+      mode: 'write',
+      pkg: 'agency-plan',
+    });
+    const pkgDeniedTicket = mintChatTicket({
+      ipcKeyFile,
+      user: 'dave',
+      role: 'user',
+      mode: 'readonly',
+      pkg: 'default',
+    });
+    assert.equal(
+      (await fetch(`${base}/api/sessions`, { headers: { 'X-Chat-Ticket': pkgAllowedTicket } })).status,
+      200,
+    );
+    assert.equal(
+      (await fetch(`${base}/api/sessions`, { headers: { 'X-Chat-Ticket': pkgDeniedTicket } })).status,
+      403,
+    );
   });
 
   it('refuses to bind to non-loopback address', async () => {

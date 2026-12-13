@@ -26,14 +26,16 @@ fi
 getent group "$CHAT_GROUP" >/dev/null || groupadd --system "$CHAT_GROUP"
 id -u "$CHAT_USER" >/dev/null 2>&1 || useradd --system --gid "$CHAT_GROUP" --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$CHAT_USER"
 
-install -d -o root -g root -m 0755 "$INSTALL_DIR/src"
+install -d -o root -g root -m 0755 "$INSTALL_DIR/src" "$INSTALL_DIR/panel" "$INSTALL_DIR/scripts"
 install -d -o root -g root -m 0755 "$CONFIG_DIR"
 install -d -o "$CHAT_USER" -g "$CHAT_GROUP" -m 0750 "$DATA_DIR"
 
 if [ "$(realpath "$REPO_ROOT")" != "$(realpath "$INSTALL_DIR")" ]; then
 	cp -a "$REPO_ROOT/src/." "$INSTALL_DIR/src/"
+	cp -a "$REPO_ROOT/panel/." "$INSTALL_DIR/panel/"
+	cp -a "$REPO_ROOT/scripts/." "$INSTALL_DIR/scripts/"
 fi
-chmod 0755 "$INSTALL_DIR/src/index.mjs" "$INSTALL_DIR/src/cli-admin.mjs"
+chmod 0755 "$INSTALL_DIR/src/index.mjs" "$INSTALL_DIR/src/cli-admin.mjs" "$INSTALL_DIR/scripts/sync-panel.sh"
 
 if [ ! -f "$CONFIG_DIR/ipc.key" ]; then
 	umask 027
@@ -67,6 +69,7 @@ if [ ! -f "$CONFIG_DIR/chat-config.json" ]; then
 {
   "version": 1,
   "policy": "admins",
+  "allowedPackages": [],
   "allowlist": [],
   "userMaxMode": "readonly",
   "adminMaxMode": "full",
@@ -86,15 +89,41 @@ EOF
 	chmod 0640 "$CONFIG_DIR/chat-config.json"
 fi
 
-install -d -o root -g root -m 0755 "${HESTIA_ROOT}/web/mcp" "${HESTIA_ROOT}/web/hestia-ai" "${HESTIA_ROOT}/web/js/custom_scripts"
-install -o root -g root -m 0755 "$REPO_ROOT/panel/bin/v-hestia-ai-token" "${HESTIA_ROOT}/bin/v-hestia-ai-token"
-install -o root -g root -m 0755 "$REPO_ROOT/panel/bin/v-hestia-ai-chat" "${HESTIA_ROOT}/bin/v-hestia-ai-chat"
-install -o root -g root -m 0644 "$REPO_ROOT/panel/web/mcp/index.php" "${HESTIA_ROOT}/web/mcp/index.php"
-install -o root -g root -m 0644 "$REPO_ROOT/panel/web/hestia-ai/tokens.php" "${HESTIA_ROOT}/web/hestia-ai/tokens.php"
-install -o root -g root -m 0644 "$REPO_ROOT/panel/web/hestia-ai/chat.php" "${HESTIA_ROOT}/web/hestia-ai/chat.php"
-install -o root -g root -m 0644 "$REPO_ROOT/panel/web/js/custom_scripts/hestia-ai.js" "${HESTIA_ROOT}/web/js/custom_scripts/hestia-ai.js"
+"$INSTALL_DIR/scripts/sync-panel.sh"
 install -o root -g root -m 0644 "$REPO_ROOT/systemd/hestia-ai-chat.service" /etc/systemd/system/hestia-ai-chat.service
+
+# Install official HestiaCP post-upgrade hooks so hestia/hestia-nginx/hestia-php updates self-heal.
+HOOKS_DIR="/etc/hestiacp/hooks"
+install -d -o root -g root -m 0755 "${HOOKS_DIR}/post_install.d" "${HOOKS_DIR}/nginx" "${HOOKS_DIR}/php"
+cat > "${HOOKS_DIR}/post_install.d/50-hestia-ai.sh" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+[ -x "${INSTALL_DIR}/scripts/sync-panel.sh" ] && "${INSTALL_DIR}/scripts/sync-panel.sh"
+EOF
+chmod 0755 "${HOOKS_DIR}/post_install.d/50-hestia-ai.sh"
+
+install_hook_dispatcher() {
+	local target="$1"
+	if [ ! -e "$target" ] || grep -q "hestiacp-hook-dispatcher" "$target" 2>/dev/null; then
+		cat > "$target" <<'EOF'
+#!/usr/bin/env bash
+# hestiacp-hook-dispatcher: runs drop-ins in /etc/hestiacp/hooks/post_install.d/
+set -euo pipefail
+for hook in /etc/hestiacp/hooks/post_install.d/*.sh; do
+	[ -x "$hook" ] || continue
+	"$hook" || echo "Warning: HestiaCP post-install hook $hook failed" >&2
+done
+EOF
+		chmod 0755 "$target"
+	elif ! grep -q "50-hestia-ai.sh" "$target" 2>/dev/null; then
+		printf '\n[ -x /etc/hestiacp/hooks/post_install.d/50-hestia-ai.sh ] && /etc/hestiacp/hooks/post_install.d/50-hestia-ai.sh\n' >> "$target"
+	fi
+}
+
+install_hook_dispatcher "${HOOKS_DIR}/post_install.sh"
+install_hook_dispatcher "${HOOKS_DIR}/nginx/post_install.sh"
+install_hook_dispatcher "${HOOKS_DIR}/php/post_install.sh"
 
 systemctl daemon-reload
 systemctl enable --now hestia-ai-chat.service
-echo "Installed hestiacp-ai. Ensure hestiacp-mcp.service passes --session-key-file ${MCP_CONFIG_DIR}/session-hmac.key, then open the AI button in HestiaCP -> Settings."
+echo "Installed hestiacp-ai (with HestiaCP upgrade hooks). Ensure hestiacp-mcp.service passes --session-key-file ${MCP_CONFIG_DIR}/session-hmac.key, then open the AI button in HestiaCP -> Settings."
