@@ -1,0 +1,31 @@
+[Unit]
+Description=HestiaCP AI Inbuilt Chat Broker (loopback MCP client)
+After=network-online.target hestia.service hestiacp-mcp.service
+Wants=network-online.target hestiacp-mcp.service
+
+[Service]
+Type=simple
+User=hestia-chat
+Group=hestia-chat
+WorkingDirectory=/opt/hestia-ai
+Environment=NODE_ENV=production
+Environment=HESTIA_AI_CHAT_HOST=127.0.0.1
+Environment=HESTIA_AI_CHAT_PORT=8788
+Environment=HESTIA_AI_CHAT_CONFIG=/etc/hestia-ai/chat-config.json
+Environment=HESTIA_AI_IPC_KEY=/etc/hestia-ai/ipc.key
+Environment=HESTIA_AI_DATA_DIR=/var/lib/hestia-ai-chat
+Environment=HESTIA_AI_MCP_URL=http://127.0.0.1:8787/mcp
+ExecStart=/usr/bin/node /opt/hestia-ai/src/index.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+ReadOnlyPaths=/opt/hestia-ai /etc/hestia-ai
+ReadWritePaths=/var/lib/hestia-ai-chat
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

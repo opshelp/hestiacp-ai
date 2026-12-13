@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# HestiaCP AI — Scoped MCP Token CLI Helper
+# Invoked by /usr/local/hestia/web/hestia-ai/tokens.php (authenticated by HESTIASID + CSRF).
+#
+# Usage:
+#   v-hestia-ai-token list <user>
+#   v-hestia-ai-token create <user> <role:user|admin> <mode:readonly|write|full> [label]
+#   v-hestia-ai-token revoke <user> <token_id>
+
+set -euo pipefail
+
+if [ -r /etc/hestia-ai/env ]; then
+	# shellcheck disable=SC1091
+	source /etc/hestia-ai/env
+fi
+
+NODE_BIN="${HESTIA_AI_NODE_BIN:-/usr/bin/node}"
+MCP_ENTRY="${HESTIA_AI_MCP_ENTRY:-/opt/hestiacp-mcp/dist/index.js}"
+TOKENS_FILE="${HESTIA_AI_TOKENS_FILE:-/etc/hestiacp-mcp/tokens.json}"
+MCP_GROUP="${HESTIA_AI_MCP_GROUP:-hestia-mcp}"
+HESTIA_ROOT="${HESTIA_ROOT:-/usr/local/hestia}"
+
+if [ $# -lt 2 ]; then
+	echo '{"ok":false,"error":"Usage: v-hestia-ai-token <list|create|revoke> <user> ..."}' >&2
+	exit 1
+fi
+
+ACTION="$1"
+USER_ARG="$2"
+shift 2
+
+if [[ ! "$USER_ARG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,31}$ ]] || [[ "$USER_ARG" == *".."* ]]; then
+	echo '{"ok":false,"error":"Invalid HestiaCP username."}' >&2
+	exit 2
+fi
+
+if [ ! -f "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf" ]; then
+	echo '{"ok":false,"error":"HestiaCP user does not exist."}' >&2
+	exit 3
+fi
+
+fix_perms() {
+	if [ -f "$TOKENS_FILE" ]; then
+		chown "root:${MCP_GROUP}" "$TOKENS_FILE"
+		chmod 0640 "$TOKENS_FILE"
+	fi
+}
+
+case "$ACTION" in
+	list)
+		exec "$NODE_BIN" "$MCP_ENTRY" --list-tokens --tokens-file "$TOKENS_FILE" --user "$USER_ARG"
+		;;
+	create)
+		if [ $# -lt 2 ]; then
+			echo '{"ok":false,"error":"create requires <role> <mode> [label]"}' >&2
+			exit 1
+		fi
+		ROLE_ARG="$1"
+		MODE_ARG="$2"
+		LABEL_ARG="${3:-}"
+		if [ "$ROLE_ARG" != "user" ] && [ "$ROLE_ARG" != "admin" ]; then
+			echo '{"ok":false,"error":"Invalid role."}' >&2
+			exit 2
+		fi
+		if [ "$ROLE_ARG" = "admin" ] && ! grep -qx "ROLE='admin'" "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf"; then
+			echo '{"ok":false,"error":"Admin role is restricted to HestiaCP administrator accounts."}' >&2
+			exit 2
+		fi
+		if [ "$MODE_ARG" != "readonly" ] && [ "$MODE_ARG" != "write" ] && [ "$MODE_ARG" != "full" ]; then
+			echo '{"ok":false,"error":"Invalid mode."}' >&2
+			exit 2
+		fi
+		ARGS=(--create-token --tokens-file "$TOKENS_FILE" --user "$USER_ARG" --role "$ROLE_ARG" --mode "$MODE_ARG")
+		if [ -n "$LABEL_ARG" ]; then
+			ARGS+=(--label "$LABEL_ARG")
+		fi
+		OUT=$("$NODE_BIN" "$MCP_ENTRY" "${ARGS[@]}")
+		fix_perms
+		printf '%s\n' "$OUT"
+		;;
+	revoke)
+		if [ $# -lt 1 ]; then
+			echo '{"ok":false,"error":"revoke requires <token_id>"}' >&2
+			exit 1
+		fi
+		TOKEN_ID="$1"
+		if [[ ! "$TOKEN_ID" =~ ^[a-f0-9]{12}$ ]]; then
+			echo '{"ok":false,"error":"Invalid token id format."}' >&2
+			exit 2
+		fi
+		OUT=$("$NODE_BIN" "$MCP_ENTRY" --revoke-token "$TOKEN_ID" --tokens-file "$TOKENS_FILE" --user "$USER_ARG")
+		fix_perms
+		printf '%s\n' "$OUT"
+		;;
+	*)
+		echo '{"ok":false,"error":"Unknown action."}' >&2
+		exit 2
+		;;
+esac

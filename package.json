@@ -1,0 +1,22 @@
+{
+  "name": "hestiacp-ai",
+  "version": "0.1.0",
+  "description": "Upgrade-safe inbuilt AI chat and self-serve MCP panel integration for HestiaCP, powered by hestiacp-mcp",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/opshelp/hestiacp-ai#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/opshelp/hestiacp-ai.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "hestiacp-ai-chat": "./src/index.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node src/index.mjs"
+  }
+}

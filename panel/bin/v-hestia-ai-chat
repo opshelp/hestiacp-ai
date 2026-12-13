@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# HestiaCP AI — Inbuilt Chat Root Helper
+# Invoked by /usr/local/hestia/web/hestia-ai/chat.php (authenticated by HESTIASID + CSRF).
+# Keeps the LLM API key, IPC signing key, and MCP session HMAC key unreadable by hestiaweb.
+#
+# Usage:
+#   v-hestia-ai-chat status <user> <role:user|admin>
+#   v-hestia-ai-chat get-settings <admin_user>
+#   v-hestia-ai-chat save-settings <admin_user>            (JSON payload on stdin)
+#   v-hestia-ai-chat mint-ticket <user> <role> <mode> [with-mcp|admin-bypass]
+
+set -euo pipefail
+
+if [ -r /etc/hestia-ai/env ]; then
+	# shellcheck disable=SC1091
+	source /etc/hestia-ai/env
+fi
+
+NODE_BIN="${HESTIA_AI_NODE_BIN:-/usr/bin/node}"
+CLI_ENTRY="${HESTIA_AI_CLI_ENTRY:-/opt/hestia-ai/src/cli-admin.mjs}"
+CONFIG_FILE="${HESTIA_AI_CHAT_CONFIG:-/etc/hestia-ai/chat-config.json}"
+IPC_KEY_FILE="${HESTIA_AI_IPC_KEY:-/etc/hestia-ai/ipc.key}"
+SESSION_KEY_FILE="${HESTIA_AI_SESSION_KEY:-/etc/hestiacp-mcp/session-hmac.key}"
+MCP_ENTRY="${HESTIA_AI_MCP_ENTRY:-/opt/hestiacp-mcp/dist/index.js}"
+CHAT_GROUP="${HESTIA_AI_CHAT_GROUP:-hestia-chat}"
+HESTIA_ROOT="${HESTIA_ROOT:-/usr/local/hestia}"
+
+if [ $# -lt 2 ]; then
+	echo '{"ok":false,"error":"Usage: v-hestia-ai-chat <status|get-settings|save-settings|mint-ticket> <user> ..."}' >&2
+	exit 1
+fi
+
+ACTION="$1"
+USER_ARG="$2"
+shift 2
+
+if [[ ! "$USER_ARG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,31}$ ]] || [[ "$USER_ARG" == *".."* ]]; then
+	echo '{"ok":false,"error":"Invalid HestiaCP username."}' >&2
+	exit 2
+fi
+
+if [ ! -f "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf" ]; then
+	echo '{"ok":false,"error":"HestiaCP user does not exist."}' >&2
+	exit 3
+fi
+
+require_admin() {
+	if ! grep -qx "ROLE='admin'" "${HESTIA_ROOT}/data/users/${USER_ARG}/user.conf"; then
+		echo '{"ok":false,"error":"Admin role is restricted to HestiaCP administrator accounts."}' >&2
+		exit 2
+	fi
+}
+
+fix_config_perms() {
+	if [ -f "$CONFIG_FILE" ]; then
+		chown "root:${CHAT_GROUP}" "$CONFIG_FILE"
+		chmod 0640 "$CONFIG_FILE"
+	fi
+}
+
+case "$ACTION" in
+	status)
+		ROLE_ARG="${1:-user}"
+		if [ "$ROLE_ARG" != "user" ] && [ "$ROLE_ARG" != "admin" ]; then
+			echo '{"ok":false,"error":"Invalid role."}' >&2
+			exit 2
+		fi
+		if [ "$ROLE_ARG" = "admin" ]; then
+			require_admin
+		fi
+		exec "$NODE_BIN" "$CLI_ENTRY" status \
+			--config "$CONFIG_FILE" \
+			--user "$USER_ARG" \
+			--role "$ROLE_ARG"
+		;;
+	get-settings)
+		require_admin
+		exec "$NODE_BIN" "$CLI_ENTRY" get-settings --config "$CONFIG_FILE"
+		;;
+	save-settings)
+		require_admin
+		OUT=$("$NODE_BIN" "$CLI_ENTRY" save-settings --config "$CONFIG_FILE")
+		fix_config_perms
+		printf '%s\n' "$OUT"
+		;;
+	mint-ticket)
+		if [ $# -lt 2 ]; then
+			echo '{"ok":false,"error":"mint-ticket requires <role> <mode> [with-mcp|admin-bypass]"}' >&2
+			exit 1
+		fi
+		ROLE_ARG="$1"
+		MODE_ARG="$2"
+		EXTRA_ARG="${3:-}"
+		if [ "$ROLE_ARG" != "user" ] && [ "$ROLE_ARG" != "admin" ]; then
+			echo '{"ok":false,"error":"Invalid role."}' >&2
+			exit 2
+		fi
+		if [ "$ROLE_ARG" = "admin" ]; then
+			require_admin
+		fi
+		if [ "$MODE_ARG" != "readonly" ] && [ "$MODE_ARG" != "write" ] && [ "$MODE_ARG" != "full" ]; then
+			echo '{"ok":false,"error":"Invalid mode."}' >&2
+			exit 2
+		fi
+		ARGS=(mint-ticket --config "$CONFIG_FILE" --ipc-key "$IPC_KEY_FILE" --session-key "$SESSION_KEY_FILE" --mcp-entry "$MCP_ENTRY" --user "$USER_ARG" --role "$ROLE_ARG" --mode "$MODE_ARG")
+		if [ "$EXTRA_ARG" = "with-mcp" ]; then
+			ARGS+=(--with-mcp)
+		elif [ "$EXTRA_ARG" = "admin-bypass" ]; then
+			require_admin
+			ARGS+=(--admin-bypass)
+		fi
+		exec "$NODE_BIN" "$CLI_ENTRY" "${ARGS[@]}"
+		;;
+	*)
+		echo '{"ok":false,"error":"Unknown action."}' >&2
+		exit 2
+		;;
+esac
