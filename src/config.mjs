@@ -30,7 +30,7 @@ export const DEFAULT_CHAT_CONFIG = Object.freeze({
   llm: {
     baseUrl: 'https://openrouter.ai/api/v1',
     apiKey: '',
-    model: 'google/gemini-2.5-flash',
+    model: 'google/gemini-3.8-flash',
     fallbackModel: '',
   },
 });

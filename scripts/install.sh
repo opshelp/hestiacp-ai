@@ -80,7 +80,7 @@ if [ ! -f "$CONFIG_DIR/chat-config.json" ]; then
   "llm": {
     "baseUrl": "https://openrouter.ai/api/v1",
     "apiKey": "",
-    "model": "google/gemini-2.5-flash",
+    "model": "google/gemini-3.8-flash",
     "fallbackModel": ""
   }
 }

@@ -12,24 +12,29 @@
 
 	var LLM_PRESETS = {
 		openrouter: {
-			label: "OpenRouter",
+			label: "OpenRouter (Gemini)",
 			baseUrl: "https://openrouter.ai/api/v1",
-			model: "google/gemini-2.5-flash"
+			model: "google/gemini-3.8-flash"
+		},
+		deepseek: {
+			label: "OpenRouter (DeepSeek)",
+			baseUrl: "https://openrouter.ai/api/v1",
+			model: "deepseek/deepseek-v4.1-flash"
 		},
 		openai: {
 			label: "OpenAI",
 			baseUrl: "https://api.openai.com/v1",
-			model: "gpt-4.1-mini"
+			model: "gpt-6.1-terra"
 		},
 		gemini: {
 			label: "Google Gemini",
 			baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
-			model: "gemini-2.5-flash"
+			model: "gemini-3.8-flash"
 		},
 		ollama: {
 			label: "Local Ollama",
 			baseUrl: "http://127.0.0.1:11434/v1",
-			model: "qwen2.5:14b"
+			model: "qwen3:8b"
 		}
 	};
 
@@ -175,6 +180,10 @@
 		var style = document.createElement("style");
 		style.id = "hestia-ai-styles";
 		style.textContent = [
+			".hai-fab{position:fixed;right:22px;bottom:22px;z-index:9998;width:54px;height:54px;border-radius:999px;border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,rgba(32,119,111,.65)));background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));display:inline-flex;align-items:center;justify-content:center;font-size:21px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.34);transition:transform .16s ease,background-color .16s ease,box-shadow .16s ease;}",
+			".hai-fab:hover{transform:translateY(-2px);background:var(--hestia-ai-action-hover,var(--oh-action-hover,#176d65));box-shadow:0 12px 28px rgba(0,0,0,.42);}",
+			".hai-fab:focus-visible{outline:2px solid var(--hestia-ai-primary,var(--oh-primary,#72b8ae));outline-offset:3px;}",
+			".hai-fab.is-hidden{display:none;}",
 			".hai-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(10,14,14,.55);display:none;align-items:center;justify-content:center;padding:16px;}",
 			".hai-backdrop.is-open{display:flex;}",
 			".hai-backdrop.is-drawer{padding:0;justify-content:flex-end;align-items:stretch;}",
@@ -198,13 +207,16 @@
 			".hai-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}",
 			".hai-input,.hai-select,.hai-textarea{flex:1;min-width:120px;padding:8px 10px;border-radius:6px;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.3)));background:var(--hestia-ai-bg,var(--oh-bg,#111212));color:inherit;font-size:13px;font-family:inherit;}",
 			".hai-textarea{resize:none;min-height:42px;max-height:140px;line-height:1.45;}",
-			".hai-btn{padding:8px 14px;border-radius:6px;border:1px solid transparent;background:var(--hestia-ai-primary,var(--oh-primary,#0f5c56));color:#f4f7f6;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}",
-			".hai-btn:hover:not(:disabled){filter:brightness(1.08);}",
+			".hai-btn{padding:8px 14px;border-radius:6px;border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,transparent));background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}",
+			".hai-btn:hover:not(:disabled){background:var(--hestia-ai-action-hover,var(--oh-action-hover,#176d65));}",
 			".hai-btn:disabled{opacity:.5;cursor:not-allowed;}",
 			".hai-btn-sm{padding:5px 10px;font-size:12px;}",
 			".hai-btn-ghost{background:transparent;color:inherit;border-color:var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.35)));}",
+			".hai-btn-ghost:hover:not(:disabled){background:rgba(128,128,128,.12);}",
 			".hai-btn-danger{background:transparent;color:#e06c60;border-color:rgba(224,108,96,.45);padding:5px 10px;font-size:12px;}",
+			".hai-btn-danger:hover:not(:disabled){background:rgba(224,108,96,.12);}",
 			".hai-btn-danger-solid{background:#b93b30;color:#fff;border-color:#b93b30;}",
+			".hai-btn-danger-solid:hover:not(:disabled){background:#9c3027;}",
 			".hai-code{margin:6px 0 0;padding:10px 12px;border-radius:6px;background:#0c0e0e;color:#d6e4e1;font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,monospace;font-size:12px;overflow-x:auto;white-space:pre;}",
 			".hai-ic{padding:1px 5px;border-radius:4px;background:rgba(128,128,128,.18);font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,monospace;font-size:12px;}",
 			".hai-alert{padding:10px 12px;border-radius:6px;font-size:13px;border:1px solid rgba(114,184,174,.45);background:rgba(15,92,86,.16);}",
@@ -218,7 +230,7 @@
 			".hai-messages{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px;}",
 			".hai-msg{max-width:94%;padding:10px 13px;border-radius:9px;font-size:13.5px;line-height:1.5;overflow-wrap:break-word;}",
 			".hai-msg p{margin:0 0 8px;}.hai-msg p:last-child{margin-bottom:0;}",
-			".hai-msg-user{align-self:flex-end;background:var(--hestia-ai-primary,var(--oh-primary,#0f5c56));color:#f4f7f6;border-bottom-right-radius:3px;}",
+			".hai-msg-user{align-self:flex-end;background:var(--hestia-ai-action,var(--oh-action,#135d56));color:var(--hestia-ai-action-fg,var(--oh-action-fg,#ffffff));border:1px solid var(--hestia-ai-action-border,var(--oh-action-border,rgba(32,119,111,.55)));border-bottom-right-radius:3px;}",
 			".hai-msg-assistant{align-self:flex-start;width:100%;max-width:100%;background:var(--oh-bg-subtle,rgba(255,255,255,.03));border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.2)));border-bottom-left-radius:3px;}",
 			".hai-tools-details{margin-bottom:8px;}",
 			".hai-tools-summary{display:inline-flex;align-items:center;gap:6px;font-size:12px;opacity:.75;cursor:pointer;list-style:none;user-select:none;padding:2px 0;}",
@@ -244,7 +256,7 @@
 			".hai-pkg-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;}",
 			".hai-pkg-opt{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;border:1px solid var(--hestia-ai-border,var(--oh-border,rgba(128,128,128,.3)));background:var(--hestia-ai-bg,var(--oh-bg,#111212));font-size:12.5px;cursor:pointer;user-select:none;}",
 			".hai-pkg-opt:hover{border-color:var(--hestia-ai-primary,var(--oh-primary,#72b8ae));}",
-			"@media (max-width:520px){.hai-grid{grid-template-columns:1fr;}}"
+			"@media (max-width:520px){.hai-grid{grid-template-columns:1fr;}.hai-fab{right:16px;bottom:16px;width:48px;height:48px;font-size:19px;}}"
 		].join("");
 		document.head.appendChild(style);
 	}
@@ -265,6 +277,21 @@
 		);
 	}
 
+	function buildSetupPrompt(mcpUrl, token, user, mode) {
+		var snippet = buildSnippet(mcpUrl, token);
+		return [
+			"Connect to my HestiaCP account (" + (user || "account") + ", " + (mode || "readonly") + " mode) using Streamable HTTP MCP:",
+			"",
+			"- Endpoint URL: " + mcpUrl,
+			"- Auth header: Authorization: Bearer " + token,
+			"",
+			"MCP client config JSON:",
+			"```json",
+			snippet,
+			"```"
+		].join("\n");
+	}
+
 	function parseJsonResponse(r) {
 		return r.text().then(function (txt) {
 			try {
@@ -275,9 +302,37 @@
 		});
 	}
 
+	function copyToClipboard(text) {
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			return navigator.clipboard.writeText(text).then(function () {
+				return true;
+			}).catch(function () {
+				return fallbackCopyText(text);
+			});
+		}
+		return Promise.resolve(fallbackCopyText(text));
+	}
+
+	function fallbackCopyText(text) {
+		try {
+			var ta = document.createElement("textarea");
+			ta.value = text;
+			ta.setAttribute("readonly", "");
+			ta.style.position = "fixed";
+			ta.style.opacity = "0";
+			document.body.appendChild(ta);
+			ta.select();
+			var ok = document.execCommand("copy");
+			document.body.removeChild(ta);
+			return Boolean(ok);
+		} catch (_e) {
+			return false;
+		}
+	}
+
 	function copyText(text, btn) {
-		if (!navigator.clipboard) return;
-		navigator.clipboard.writeText(text).then(function () {
+		copyToClipboard(text).then(function (ok) {
+			if (!ok || !btn) return;
 			var prev = btn.textContent;
 			btn.textContent = "Copied";
 			setTimeout(function () {
@@ -290,25 +345,18 @@
 		var csrf = getCsrfToken();
 		if (!csrf) return; // Never mount on /login/ or unauthenticated pages.
 
-		var menuList = document.querySelector(".top-bar-menu-list");
-		if (!menuList || document.getElementById("hestia-ai-trigger")) return;
+		if (document.getElementById("hestia-ai-trigger")) return;
 
 		injectStyles();
 
-		var li = document.createElement("li");
-		li.className = "top-bar-menu-item";
-		li.innerHTML =
-			'<a id="hestia-ai-trigger" href="#hestia-ai" title="AI Assistant &amp; MCP" class="top-bar-menu-link">' +
-			'<i id="hestia-ai-trigger-icon" class="fas fa-comments" aria-hidden="true"></i>' +
-			'<span class="top-bar-menu-link-label u-hide-desktop">AI &amp; MCP</span>' +
-			"</a>";
-
-		var logoutItem = menuList.querySelector(".top-bar-menu-link-logout");
-		if (logoutItem && logoutItem.closest("li")) {
-			menuList.insertBefore(li, logoutItem.closest("li"));
-		} else {
-			menuList.appendChild(li);
-		}
+		var fab = document.createElement("button");
+		fab.type = "button";
+		fab.id = "hestia-ai-trigger";
+		fab.className = "hai-fab";
+		fab.title = "AI Assistant & MCP";
+		fab.setAttribute("aria-label", "Open AI Assistant & MCP");
+		fab.innerHTML = '<i id="hestia-ai-trigger-icon" class="fas fa-comments" aria-hidden="true"></i>';
+		document.body.appendChild(fab);
 
 		var backdrop = document.createElement("div");
 		backdrop.className = "hai-backdrop";
@@ -347,31 +395,24 @@
 			"</div>" +
 			'<div class="hai-pane is-active" id="hai-pane-mcp">' +
 			'<div class="hai-body">' +
-			'<p style="margin:0;">Connect Claude, ChatGPT, Cursor, or any MCP client directly to your HestiaCP account using <strong>hestiacp-mcp</strong>. Non-admin tokens are strictly scoped to your own account and never expose other users or host settings.</p>' +
+			'<p style="margin:0;">Connect Claude, ChatGPT, Cursor, or any MCP client directly to your HestiaCP account. Click once to mint a scoped token and copy a ready-to-paste setup prompt.</p>' +
 			'<div id="hai-mcp-error" class="hai-alert hai-err" style="display:none;"></div>' +
 			'<div id="hai-mcp-fresh" class="hai-alert" style="display:none;"></div>' +
-			'<div class="hai-card">' +
-			'<span class="hai-label">Streamable HTTP Endpoint</span>' +
+			'<div class="hai-card" style="display:flex;flex-direction:column;gap:10px;">' +
+			'<span class="hai-label" style="margin:0;">Quick Connect</span>' +
 			'<div class="hai-row">' +
-			'<input id="hai-mcp-url" class="hai-input" readonly value="" />' +
-			'<button type="button" id="hai-mcp-copy-url" class="hai-btn hai-btn-ghost">Copy URL</button>' +
+			'<select id="hai-mcp-mode-in" class="hai-select" style="flex:0 0 140px;" aria-label="Token permission mode"></select>' +
+			'<button type="button" id="hai-mcp-create-btn" class="hai-btn" style="flex:1;">Generate Token &amp; Copy Setup Prompt</button>' +
 			"</div>" +
 			"</div>" +
-			'<div class="hai-card">' +
-			'<span class="hai-label">Create Scoped Bearer Token</span>' +
-			'<div class="hai-row">' +
-			'<input id="hai-mcp-label-in" class="hai-input" maxlength="80" placeholder="Label (e.g. Claude Desktop)" />' +
-			'<select id="hai-mcp-mode-in" class="hai-select" style="flex:0 0 130px;"></select>' +
-			'<button type="button" id="hai-mcp-create-btn" class="hai-btn">Create Token</button>' +
+			'<details class="hai-card" id="hai-mcp-manual">' +
+			'<summary class="hai-tools-summary" style="font-size:12.5px;opacity:.85;"><span class="hai-tools-caret">&#9654;</span> Manual setup details (label, endpoint URL &amp; JSON)</summary>' +
+			'<div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">' +
+			'<div><label class="hai-muted" for="hai-mcp-label-in">Optional Token Label</label><input id="hai-mcp-label-in" class="hai-input" style="width:100%;margin-top:4px;" maxlength="80" placeholder="e.g. Claude Desktop (optional)" /></div>' +
+			'<div><label class="hai-muted" for="hai-mcp-url">Streamable HTTP Endpoint</label><div class="hai-row" style="margin-top:4px;"><input id="hai-mcp-url" class="hai-input" readonly value="" /><button type="button" id="hai-mcp-copy-url" class="hai-btn hai-btn-ghost hai-btn-sm">Copy URL</button></div></div>' +
+			'<div><div class="hai-row" style="justify-content:space-between;margin-bottom:4px;"><span class="hai-muted">Client Config Snippet</span><button type="button" id="hai-mcp-copy-snippet" class="hai-btn hai-btn-ghost hai-btn-sm">Copy JSON</button></div><pre id="hai-mcp-snippet" class="hai-code"></pre></div>' +
 			"</div>" +
-			"</div>" +
-			'<div class="hai-card">' +
-			'<div class="hai-row" style="justify-content:space-between;margin-bottom:6px;">' +
-			'<span class="hai-label" style="margin:0;">Client Config Snippet</span>' +
-			'<button type="button" id="hai-mcp-copy-snippet" class="hai-btn hai-btn-ghost hai-btn-sm">Copy JSON</button>' +
-			"</div>" +
-			'<pre id="hai-mcp-snippet" class="hai-code"></pre>' +
-			"</div>" +
+			"</details>" +
 			'<div class="hai-card">' +
 			'<span class="hai-label">Your Active Tokens</span>' +
 			'<div id="hai-mcp-tokens-wrap" class="hai-muted">Loading...</div>' +
@@ -390,7 +431,8 @@
 			'<div class="hai-card">' +
 			'<span class="hai-label">Provider Presets</span>' +
 			'<div class="hai-row">' +
-			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="openrouter">OpenRouter</button>' +
+			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="openrouter">OpenRouter (Gemini)</button>' +
+			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="deepseek">OpenRouter (DeepSeek)</button>' +
 			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="openai">OpenAI</button>' +
 			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="gemini">Google Gemini</button>' +
 			'<button type="button" class="hai-btn hai-btn-ghost hai-btn-sm" data-preset="ollama">Local Ollama</button>' +
@@ -402,8 +444,8 @@
 			'<div><label class="hai-muted" for="hai-set-apikey">API Key <span id="hai-set-keyhint"></span></label><input id="hai-set-apikey" type="password" autocomplete="new-password" class="hai-input" style="width:100%;margin-top:4px;" placeholder="Leave blank to keep existing key" />' +
 			'<label class="hai-muted" style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;"><input type="checkbox" id="hai-set-clearkey" /> Clear saved API key</label></div>' +
 			'<div class="hai-grid">' +
-			'<div><label class="hai-muted" for="hai-set-model">Primary Model</label><input id="hai-set-model" class="hai-input" style="width:100%;margin-top:4px;" placeholder="google/gemini-2.5-flash" /></div>' +
-			'<div><label class="hai-muted" for="hai-set-fallback">Fallback Model (optional)</label><input id="hai-set-fallback" class="hai-input" style="width:100%;margin-top:4px;" placeholder="Optional fallback model" /></div>' +
+			'<div><label class="hai-muted" for="hai-set-model">Primary Model</label><input id="hai-set-model" class="hai-input" style="width:100%;margin-top:4px;" placeholder="google/gemini-3.8-flash" /></div>' +
+			'<div><label class="hai-muted" for="hai-set-fallback">Fallback Model (optional)</label><input id="hai-set-fallback" class="hai-input" style="width:100%;margin-top:4px;" placeholder="e.g. deepseek/deepseek-v4.1-flash" /></div>' +
 			"</div>" +
 			"</div>" +
 			'<div class="hai-card" style="display:flex;flex-direction:column;gap:10px;">' +
@@ -852,9 +894,15 @@
 					}
 
 					var sel = document.getElementById("hai-mcp-mode-in");
+					var prevMcpMode = sel.value;
 					sel.innerHTML = (data.allowedModes || ["readonly"]).map(function (m) {
-						return '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + "</option>";
+						return '<option value="' + escapeHtml(m) + '">' + escapeHtml(formatModeLabel(m)) + "</option>";
 					}).join("");
+					if (prevMcpMode && (data.allowedModes || []).indexOf(prevMcpMode) >= 0) {
+						sel.value = prevMcpMode;
+					}
+					fab.title = state.chatEnabled ? state.brandName : state.brandName + " (MCP)";
+					fab.setAttribute("aria-label", "Open " + fab.title);
 					refreshSnippet();
 					renderTokens(data.tokens);
 
@@ -1013,9 +1061,11 @@
 		}
 
 		function openModal(e) {
-			e.preventDefault();
+			if (e && e.preventDefault) e.preventDefault();
 			state.lastToken = "";
+			state.lastSetupPrompt = "";
 			document.getElementById("hai-mcp-fresh").style.display = "none";
+			fab.classList.add("is-hidden");
 			backdrop.classList.add("is-open");
 			loadMcpState();
 		}
@@ -1023,6 +1073,7 @@
 		function closeModal() {
 			if (state.chat.abortCtrl) state.chat.abortCtrl.abort();
 			backdrop.classList.remove("is-open");
+			fab.classList.remove("is-hidden");
 		}
 
 		document.getElementById("hestia-ai-trigger").addEventListener("click", openModal);
@@ -1049,12 +1100,16 @@
 		document.getElementById("hai-mcp-create-btn").addEventListener("click", function () {
 			showMcpError("");
 			var btn = this;
+			var origLabel = btn.textContent;
 			btn.disabled = true;
+			btn.textContent = "Generating...";
+			var modeVal = document.getElementById("hai-mcp-mode-in").value || "readonly";
+			var labelVal = (document.getElementById("hai-mcp-label-in").value || "").trim() || ("MCP client (" + modeVal + ")");
 			var body = new URLSearchParams();
 			body.set("token", getCsrfToken());
 			body.set("action", "create");
-			body.set("mode", document.getElementById("hai-mcp-mode-in").value);
-			body.set("label", document.getElementById("hai-mcp-label-in").value);
+			body.set("mode", modeVal);
+			body.set("label", labelVal);
 
 			fetch(TOKENS_API, {
 				method: "POST",
@@ -1065,23 +1120,40 @@
 				.then(parseJsonResponse)
 				.then(function (data) {
 					btn.disabled = false;
+					btn.textContent = origLabel;
 					if (!data.ok) {
 						showMcpError(data.error || "Failed to create token.");
 						return;
 					}
 					state.lastToken = data.token || "";
+					state.lastSetupPrompt = buildSetupPrompt(data.mcpUrl || state.mcpUrl, state.lastToken, state.user, modeVal);
 					document.getElementById("hai-mcp-label-in").value = "";
-					var fresh = document.getElementById("hai-mcp-fresh");
-					fresh.innerHTML =
-						"<strong>Token created (shown once):</strong><br/><code>" +
-						escapeHtml(state.lastToken) +
-						'</code><br/><span class="hai-muted">Copy this token or the JSON snippet below now; only its SHA-256 hash is stored on the server.</span>';
-					fresh.style.display = "block";
 					refreshSnippet();
+					copyToClipboard(state.lastSetupPrompt).then(function (copied) {
+						var fresh = document.getElementById("hai-mcp-fresh");
+						fresh.innerHTML =
+							'<div class="hai-row" style="justify-content:space-between;align-items:center;">' +
+							"<strong>" +
+							(copied
+								? "&#10003; Token generated &amp; setup prompt copied — paste directly into Claude, Cursor, or ChatGPT."
+								: "Token generated (shown once) — click Copy Setup Prompt below.") +
+							"</strong>" +
+							'<button type="button" id="hai-mcp-copy-prompt" class="hai-btn hai-btn-ghost hai-btn-sm">Copy Prompt</button>' +
+							"</div>" +
+							'<div class="hai-muted" style="margin-top:6px;">Only its SHA-256 hash is stored on the server. Revoke anytime below.</div>';
+						fresh.style.display = "block";
+						var copyPromptBtn = document.getElementById("hai-mcp-copy-prompt");
+						if (copyPromptBtn) {
+							copyPromptBtn.addEventListener("click", function () {
+								copyText(state.lastSetupPrompt, copyPromptBtn);
+							});
+						}
+					});
 					loadMcpState();
 				})
 				.catch(function (err) {
 					btn.disabled = false;
+					btn.textContent = origLabel;
 					showMcpError("Failed to create token: " + err);
 				});
 		});

@@ -93,7 +93,7 @@ describe('config validation, SSRF protection, and access policy', () => {
       llm: {
         baseUrl: 'https://openrouter.ai/api/v1',
         apiKey: 'sk-or-v1-secretkey9999',
-        model: 'google/gemini-2.5-flash',
+        model: 'google/gemini-3.8-flash',
       },
     });
     assert.equal(initial.userMaxMode, 'write');
@@ -122,7 +122,7 @@ describe('config validation, SSRF protection, and access policy', () => {
       allowlist: ['vipuser'],
       userMaxMode: 'write',
       defaultUserMode: 'write',
-      llm: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-key123456', model: 'google/gemini-2.5-flash' },
+      llm: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-v1-key123456', model: 'google/gemini-3.8-flash' },
     });
     assert.deepEqual(pkgCfg.allowedPackages, ['pro-plan', 'agency-plan']);
     assert.equal(resolveUserChatAccess(pkgCfg, 'alice', 'user', 'agency-plan').allowed, true);
